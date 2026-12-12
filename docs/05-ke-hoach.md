@@ -56,23 +56,25 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - `docker-compose.yml` gồm 6 service: `backend` (`runserver`), `frontend` (Vite dev server), `db` (PostgreSQL), `redis`, `celery_worker`, `celery_beat`. Mã nguồn gắn bằng volume để tự nạp lại khi sửa.
   - Cấu hình `proxy` của Vite: `/api` và `/media` chuyển sang `backend`.
   - Volume cho dữ liệu PostgreSQL, `media/`, `artifacts/`.
-  - File `.env.example` chứa mọi biến môi trường; `.gitignore`.
+  - File `.env.example` chứa mọi biến môi trường (kể cả `SIMULATED_USER_PASSWORD`, thông tin tài khoản quản trị cho `create_admin`); `.gitignore`.
   - *Tiêu chí:* `docker compose up` chạy được cả 6 service; mở trang frontend, gọi `/api/health` qua proxy trả `{"status": "ok"}`.
 
 - [ ] **B02. Cấu hình nền tảng backend**
   - Tạo các Django app: `accounts`, `catalog`, `shopping` (giỏ hàng, yêu thích), `orders`, `reviews`, `interactions`, `search`, `recommendations`, `stats`.
-  - Cấu hình DRF, phân trang, định dạng lỗi chung.
+  - Cấu hình DRF, phân trang, định dạng lỗi chung và danh sách mã lỗi (`03-api.md` mục 1.5).
+  - `TIME_ZONE = "Asia/Ho_Chi_Minh"`, `USE_TZ = True`.
   - Cấu hình SimpleJWT: access 30 phút, refresh 7 ngày, xoay vòng và blacklist; refresh token đặt trong cookie `httpOnly` theo `03-api.md` mục 1.2; kiểm tra header `X-Requested-With` cho `/api/auth/refresh` và `/api/auth/logout`.
   - Bật extension `unaccent` của PostgreSQL bằng migration.
   - Khai báo `settings.SHIPPING_FEE = 30000` và `settings.RECOMMENDER` (`04-goi-y.md` mục 12).
   - Cấu hình `pytest`, `pytest-django`.
-  - *Tài liệu:* `03-api.md` mục 1; `04-goi-y.md` mục 12.
+  - *Tài liệu:* `03-api.md` mục 1; `02-database.md` mục 1; `04-goi-y.md` mục 12.
   - *Tiêu chí:* lỗi trả đúng định dạng chung; `pytest` chạy được.
 
 ### Giai đoạn 1. Backend nghiệp vụ
 
 - [ ] **B03. Models và dữ liệu ban đầu**
-  - Tạo toàn bộ models theo `02-database.md`, đúng ràng buộc, chỉ mục và quy tắc xóa (`PROTECT`, `CASCADE`).
+  - Tạo toàn bộ models theo `02-database.md`, đúng ràng buộc, chỉ mục và bảng `on_delete` (mục 6). `User` kế thừa `AbstractBaseUser`, đăng nhập bằng email, có `is_simulated`. `orders.shipping_fee` không có giá trị mặc định.
+  - File mẫu `data/books.sample.csv` (khoảng 20 sách, đúng định dạng dưới đây) để chạy thử lệnh nhập. File `data/books.csv` thật do người dùng bổ sung trước B03.
   - Lệnh `python manage.py import_books data/books.csv`: nhập sách, tự tạo tác giả, thể loại, nhà xuất bản nếu chưa có; tạo `slug`. Chạy lại nhiều lần không tạo sách trùng (nhận diện theo `title` + tác giả đầu tiên, nếu đã có thì cập nhật).
   - **Định dạng `data/books.csv`** (UTF-8, có dòng tiêu đề, phân cách bằng dấu phẩy):
 
@@ -92,23 +94,25 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - Dòng lỗi (thiếu cột bắt buộc, giá hoặc tồn kho không phải số) được bỏ qua và in ra danh sách lỗi kèm số dòng, không dừng cả quá trình.
   - Lệnh `python manage.py create_admin`: tạo tài khoản quản trị từ biến môi trường.
   - *Tài liệu:* `02-database.md`.
-  - *Tiêu chí:* migrate thành công; nhập được toàn bộ `books.csv`; test các ràng buộc UNIQUE và quy tắc xóa.
+  - Test dùng fixture/factory riêng, **không** phụ thuộc file CSV (test lệnh nhập dùng file CSV tạm tạo trong test).
+  - *Tiêu chí:* migrate thành công; nhập được toàn bộ `books.sample.csv` (và `books.csv` khi đã có); test các ràng buộc UNIQUE và quy tắc xóa.
 
 - [ ] **B04. API tài khoản**
   - Đăng ký (kèm `preferred_category_ids`), đăng nhập, refresh, đăng xuất (cookie `httpOnly`), thông tin cá nhân, đổi mật khẩu, thể loại quan tâm.
-  - *Tài liệu:* `03-api.md` mục 1.2, 2; `01-yeu-cau.md` BR01, BR02, BR13.
-  - *Tiêu chí:* test đăng nhập đặt cookie `httpOnly` và **không** trả refresh token trong body; refresh xoay vòng token và token cũ bị từ chối; thiếu `X-Requested-With` trả 403; tài khoản bị khóa trả 403; email trùng trả 400.
+  - Kiểm tra dữ liệu theo `03-api.md` mục 1.7.
+  - *Tài liệu:* `03-api.md` mục 1.2, 1.5, 1.7, 2; `01-yeu-cau.md` BR01, BR02, BR13.
+  - *Tiêu chí:* test đăng nhập đặt cookie `httpOnly` và **không** trả refresh token trong body; refresh xoay vòng token và token cũ bị từ chối; thiếu `X-Requested-With` trả 403; tài khoản bị khóa trả 403 `ACCOUNT_LOCKED` (cả khi đăng nhập, gọi API bằng access token còn hạn và refresh); email trùng (không phân biệt hoa thường) trả 400; đổi mật khẩu vô hiệu hóa refresh token khác nhưng giữ phiên hiện tại.
 
 - [ ] **B05. API danh mục sách**
-  - Thể loại, tác giả, nhà xuất bản, danh sách sách (đủ bộ lọc, sắp xếp, `ids`), chi tiết sách, đánh giá của sách.
-  - Chi tiết sách ghi `view` khi đã đăng nhập.
+  - Thể loại, tác giả, nhà xuất bản, danh sách sách (đủ bộ lọc, sắp xếp, `ids`, tìm đơn giản `q`), chi tiết sách, đánh giá của sách.
+  - Chi tiết sách ghi `view` khi khách hàng đã đăng nhập (không ghi với quản trị viên).
   - *Tài liệu:* `03-api.md` mục 3, 1.6.
-  - *Tiêu chí:* sách bị ẩn không xuất hiện; test từng bộ lọc và cách sắp xếp.
+  - *Tiêu chí:* sách bị ẩn không xuất hiện (kể cả qua `ids`); test từng bộ lọc và cách sắp xếp; `q=dac nhan tam` tìm được "Đắc Nhân Tâm".
 
 - [ ] **B06. API giỏ hàng và yêu thích**
   - Giỏ hàng (thêm, sửa, xóa, gộp giỏ), yêu thích; ghi `cart`, `wishlist`.
   - *Tài liệu:* `03-api.md` mục 5, 6; `01-yeu-cau.md` BR03, BR04, BR10.
-  - *Tiêu chí:* test vượt tồn kho trả 400; gộp giỏ cắt số lượng về tồn kho.
+  - *Tiêu chí:* test thêm/sửa vượt tồn kho trả 400 `OUT_OF_STOCK` kèm `available`; sách bị ẩn trả 400 `BOOK_UNAVAILABLE`; gộp giỏ lấy `max` rồi cắt về tồn kho, bỏ qua sách bị ẩn; thêm yêu thích lần hai trả 200 và không tạo dòng mới.
 
 - [ ] **B07. API đặt hàng và đơn hàng**
   - Tóm tắt thanh toán, đặt hàng (transaction, `select_for_update`, snapshot), lịch sử, chi tiết, khách hủy đơn.
@@ -119,6 +123,8 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
     - Test hủy đơn hoàn tồn kho và xóa đúng `purchase` (giữ lại nếu còn đơn khác chưa hủy chứa cùng sách).
     - Khách không hủy được đơn `confirmed`.
     - Hai đơn đặt đồng thời không bán quá tồn kho.
+    - Mã đơn đúng định dạng `DH` + `YYYYMMDD` + `id` đệm 6 chữ số.
+    - Giỏ có sách bị ẩn hoặc không đủ hàng thì không đặt được (`BOOK_UNAVAILABLE` / `OUT_OF_STOCK`).
 
 - [ ] **B08. API đánh giá**
   - Tạo, sửa đánh giá; cập nhật `avg_rating`, `rating_count`; ghi `rating`.
@@ -127,10 +133,11 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
 
 - [ ] **B09. API quản trị và thống kê**
   - CRUD sách (không có xóa), thể loại, tác giả, nhà xuất bản; tải ảnh bìa vào `media/covers/`.
-  - Quản lý đơn hàng (chuyển trạng thái hợp lệ; `completed` thì cộng `sold_count`; hủy gọi `cancel_order`), người dùng, đánh giá.
-  - 4 API thống kê.
+  - Thêm sách, sửa nội dung, ẩn/hiện sách thì gọi `recommendations/services.py::on_book_content_changed(book_id)`; ở bước này hàm **để rỗng**, B19 mới nối vào Celery.
+  - Quản lý đơn hàng (chuyển trạng thái hợp lệ; `completed` thì cộng `sold_count`; hủy gọi `cancel_order`), người dùng (khóa thì blacklist refresh token), đánh giá.
+  - 4 API thống kê theo quy tắc ở `03-api.md` mục 10.4.
   - *Tài liệu:* `03-api.md` mục 10.1, 10.2, 10.4.
-  - *Tiêu chí:* khách hàng gọi API quản trị bị 403; test mọi chuyển trạng thái hợp lệ và không hợp lệ; quản trị viên hủy được đơn `confirmed`.
+  - *Tiêu chí:* khách hàng gọi API quản trị bị 403; test mọi chuyển trạng thái hợp lệ và không hợp lệ; quản trị viên hủy được đơn `confirmed`; khóa tài khoản thì refresh của người đó bị từ chối; doanh thu chỉ tính `subtotal` của đơn `completed` theo `completed_at`.
 
 ### Giai đoạn 2. Frontend nghiệp vụ
 
@@ -147,6 +154,8 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
 
 - [ ] **B11. Giao diện khách hàng**
   - Trang chủ (tạm hiển thị sách mới), danh sách và bộ lọc, chi tiết sách, giỏ hàng, thanh toán, đơn hàng, yêu thích, tài khoản, đăng ký, đăng nhập.
+  - Ô tìm kiếm đơn giản dùng `GET /api/books?q=` (B20 thay bằng ô tìm kiếm 4 trạng thái).
+  - Trang thanh toán tự điền sẵn thông tin nhận hàng từ `/api/checkout/summary`; giỏ hiển thị sách không còn bán (`is_available`, `stock`).
   - Hộp chọn thể loại quan tâm ở lần truy cập đầu (có nút "Bỏ qua").
   - *Tài liệu:* `01-yeu-cau.md` mục 3.1, 3.2.
   - *Test frontend:* hộp chọn thể loại (lưu, bỏ qua, không hiện lại); chặn khách vãng lai đặt hàng và yêu thích.
@@ -165,10 +174,11 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
 - [ ] **B13. Dữ liệu mô phỏng**
   - Lệnh `generate_simulated_data` và `clear_simulated_data`.
   - *Tài liệu:* `04-goi-y.md` mục 10.
-  - *Tiêu chí:* tạo đủ 300 khách hàng giả; xóa sạch được mà không ảnh hưởng dữ liệu thật.
+  - *Tiêu chí:* tạo đủ 300 khách hàng giả, đăng nhập được bằng `SIMULATED_USER_PASSWORD`; đơn `completed` và đánh giá thật nhất quán với `user_interactions` (đánh giá chỉ với sách đã mua); tồn kho không đổi; `sold_count`, `avg_rating`, `rating_count` được tính lại; xóa sạch được mà không ảnh hưởng dữ liệu thật.
 
 - [ ] **B14. Content-based Filtering (TF-IDF)**
   - Tiền xử lý tiếng Việt, từ dừng, vector hóa, top 50 sách tương tự, hồ sơ người dùng; lưu vào `artifacts/`.
+  - Bộ vector TF-IDF riêng cho tìm kiếm trên văn bản đã bỏ dấu (`04-goi-y.md` mục 8), huấn luyện cùng lúc.
   - API `GET /api/books/{slug}/similar`.
   - *Tài liệu:* `04-goi-y.md` mục 2, 3.
   - *Tiêu chí:* test sách cùng tác giả, cùng thể loại có điểm tương đồng cao hơn sách khác thể loại.
@@ -190,7 +200,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - API `home` cho khách hàng, `cart`; trường `source`.
   - Bộ nhớ đệm Redis và xóa bộ nhớ đệm khi có hành vi mới.
   - *Tài liệu:* `04-goi-y.md` mục 5, 7, 9.2.
-  - *Tiêu chí:* test α đổi đúng theo số tương tác; không gợi ý sách đã mua; không bao giờ trả danh sách rỗng.
+  - *Tiêu chí:* test α đổi đúng theo số tương tác; khách 0 tương tác dùng Preference/Popularity; `source` phản ánh đúng phương pháp (α = 1 là `cb`); không gợi ý sách đã mua; đọc từ bộ nhớ đệm vẫn lọc sách vừa bị ẩn/hết hàng; không bao giờ trả danh sách rỗng.
 
 - [ ] **B18. Gợi ý trong tìm kiếm**
   - 4 trạng thái; so khớp không dấu bằng `unaccent`; RapidFuzz; ghi `search_logs`.
@@ -199,14 +209,14 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - *Tiêu chí:* "dac nhan tam" tìm được "Đắc Nhân Tâm"; gõ sai chính tả có `did_you_mean`.
 
 - [ ] **B19. Huấn luyện định kỳ và quản lý mô hình**
-  - Tác vụ Celery huấn luyện; Celery Beat lúc 02:00; tính lại TF-IDF khi sách thay đổi (gộp trong 5 phút); ghi `model_training_runs`; chỉ đổi mô hình khi thành công.
+  - Tác vụ Celery huấn luyện; Celery Beat lúc 02:00; nối `on_book_content_changed` vào tác vụ tính lại TF-IDF (gộp trong 5 phút); ghi `model_training_runs` (mỗi loại một dòng); chỉ đổi mô hình khi thành công; lần chạy treo quá 30 phút đánh dấu `failed`.
   - API `/api/admin/recommender/*`; trang quản trị "Mô hình gợi ý" với nút **"Huấn luyện lại ngay"**.
   - *Tài liệu:* `04-goi-y.md` mục 9.1; `03-api.md` mục 10.3.
-  - *Tiêu chí:* bấm nút thì thấy trạng thái chuyển `running` → `success`; bấm lần hai khi đang chạy bị chặn (409); huấn luyện lỗi vẫn giữ mô hình cũ.
+  - *Tiêu chí:* bấm nút thì thấy trạng thái chuyển `running` → `success`; `all` trả `run_ids` gồm hai lần chạy; bấm lần hai khi đang chạy bị chặn (409); lần chạy treo quá 30 phút không còn chặn; huấn luyện lỗi vẫn giữ mô hình cũ.
 
 - [ ] **B20. Tích hợp gợi ý vào giao diện**
   - Các khối gợi ý ở trang chủ, chi tiết sách, giỏ hàng, kết quả tìm kiếm.
-  - Ô tìm kiếm với 4 trạng thái gợi ý (chờ 300 ms sau lần gõ cuối).
+  - Ô tìm kiếm với 4 trạng thái gợi ý (chờ 300 ms sau lần gõ cuối), thay cho ô tìm kiếm đơn giản ở B11.
   - *Tài liệu:* `04-goi-y.md` mục 7, 8.
   - *Test frontend:* ô tìm kiếm (chờ 300 ms, đúng trạng thái theo độ dài từ khóa, lưu lịch sử khách vãng lai).
   - *Tiêu chí:* đăng nhập bằng tài khoản mô phỏng thấy gợi ý khác với khách vãng lai.

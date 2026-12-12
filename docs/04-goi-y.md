@@ -29,7 +29,11 @@ Mỗi hành vi trong `user_interactions` được quy đổi thành điểm quan
 | `wishlist` | 3 |
 | `cart` | 3 |
 | `purchase` | 5 |
-| `rating` | Bằng số sao (1–5) |
+| `rating` | Bằng số sao hiện tại (1–5) |
+
+- Số lượt xem đếm trên **toàn bộ thời gian**.
+- Mỗi cặp (người dùng, sách) có tối đa một dòng `rating`; sửa đánh giá thì cập nhật dòng đó. Đánh giá bị quản trị viên ẩn vẫn giữ dòng `rating` (chỉ không hiển thị và không tính vào `avg_rating`).
+- Không ghi và không dùng hành vi của tài khoản quản trị.
 
 Hành vi tìm kiếm không gắn với một cuốn sách cụ thể nên không đưa vào ma trận, chỉ dùng cho gợi ý tìm kiếm (mục 8).
 
@@ -73,8 +77,8 @@ TfidfVectorizer(ngram_range=(1, 2), min_df=1, max_df=0.8, sublinear_tf=True)
 
 ### 3.5. Hồ sơ sở thích người dùng
 
-- Hồ sơ = trung bình có trọng số của vector TF-IDF các sách người dùng đã tương tác. Trọng số là điểm ở mục 2.2. Chỉ lấy **30 tương tác gần nhất**.
-- Nếu người dùng có thể loại quan tâm, cộng thêm vector của tên các thể loại đó vào hồ sơ.
+- Hồ sơ = trung bình có trọng số của vector TF-IDF các sách người dùng đã tương tác. Trọng số là điểm ở mục 2.2. Chỉ lấy **30 sách khác nhau** có tương tác gần nhất (xếp theo thời gian tương tác mới nhất của từng sách).
+- Nếu người dùng có thể loại quan tâm, cộng thêm vector của tên các thể loại đó vào hồ sơ (vector tạo bằng chính `TfidfVectorizer` đã huấn luyện), mỗi thể loại với **trọng số 3**.
 - Điểm CB của một sách = Cosine(hồ sơ người dùng, vector sách).
 
 ## 4. Collaborative Filtering (SVD)
@@ -110,13 +114,18 @@ score(u, i) = α × CB_norm(u, i) + (1 − α) × CF_norm(u, i)
 
 `CB_norm` và `CF_norm` được chuẩn hóa Min-Max về [0, 1] trong tập ứng viên của từng người dùng.
 
+**Quy ước Min-Max chung** (dùng ở mọi chỗ trong tài liệu này): nếu mọi giá trị trong tập bằng nhau (max = min) thì gán **1,0** cho tất cả.
+
 ### 5.2. Trọng số động theo số sách người dùng đã tương tác (n)
 
 | Điều kiện | α (trọng số CB) | Ý nghĩa |
 |---|---|---|
-| n < 5, hoặc chưa có mô hình SVD | 1,0 | Chỉ dùng Content-based |
-| 5 ≤ n < 20 | 0,7 | Ưu tiên Content-based |
-| n ≥ 20 | 0,4 | Ưu tiên Collaborative |
+| n = 0 | (không dùng Hybrid) | Khách mới: Preference nếu đã chọn thể loại quan tâm, nếu không thì Popularity |
+| 1 ≤ n < 5, hoặc chưa có mô hình SVD, hoặc người dùng không đủ điều kiện CF (mục 4.3) | 1,0 | Chỉ dùng Content-based, `source = "cb"` |
+| 5 ≤ n < 20 | 0,7 | Ưu tiên Content-based, `source = "hybrid"` |
+| n ≥ 20 | 0,4 | Ưu tiên Collaborative, `source = "hybrid"` |
+
+`source` luôn phản ánh phương pháp thực tế đã dùng (`03-api.md` mục 9).
 
 ### 5.3. Quy trình tạo danh sách gợi ý cá nhân hóa
 
@@ -150,7 +159,11 @@ Sách thuộc các thể loại đã chọn, xếp theo:
 điểm phổ biến = 0,5 × chuẩn hóa(sold_count) + 0,5 × chuẩn hóa(điểm Bayesian)
 ```
 
+"Chuẩn hóa" là Min-Max về [0, 1] trên tập sách đang xét (các sách thuộc thể loại đã chọn, sau khi lọc BR15), theo quy ước ở mục 5.1.
+
 ## 7. Gợi ý theo vị trí hiển thị
+
+**Khách mới** là khách hàng đã đăng nhập nhưng có **0 tương tác** trong `user_interactions`. Từ 1 tương tác trở lên được coi là khách hàng thường (Hybrid, α theo mục 5.2).
 
 | Vị trí | Khách hàng (đã đăng nhập) | Khách vãng lai, khách mới | Số lượng |
 |---|---|---|---|
@@ -167,14 +180,18 @@ Mọi danh sách đều loại bỏ sách đang xem, sách bị ẩn, hết hàn
 
 **Chuẩn hóa từ khóa:** chuyển chữ thường, bỏ khoảng trắng thừa. Khi so khớp, so sánh cả **bản không dấu**, để "dac nhan tam" vẫn tìm được "Đắc Nhân Tâm". Dùng extension `unaccent` của PostgreSQL.
 
+**Bộ vector TF-IDF riêng cho tìm kiếm:** ngoài bộ vector của CB (mục 3, giữ dấu), khi huấn luyện TF-IDF hệ thống tạo thêm một bộ vectorizer + ma trận riêng cho tìm kiếm, tính trên văn bản sách **đã bỏ dấu** (cùng cách ghép văn bản và tiền xử lý ở mục 3.1–3.3; danh sách từ dừng cũng được bỏ dấu). Khi tìm kiếm, từ khóa được chuẩn hóa và **bỏ dấu** trước khi vector hóa bằng vectorizer này. Hai bộ vector được huấn luyện và lưu cùng nhau trong một lần chạy `tfidf`.
+
 | Trạng thái | Xử lý |
 |---|---|
 | **1. Chưa nhập** (nhấn vào ô tìm kiếm) | • 5 từ khóa gần nhất: khách hàng lấy từ `search_logs`, khách vãng lai lấy từ trình duyệt<br>• 8 từ khóa phổ biến trong 7 ngày (chỉ tính lượt có `result_count > 0`)<br>• 4 sách gợi ý như mục *"Dành cho bạn"* |
 | **2. Đang nhập** (từ 2 ký tự, chờ 300 ms sau lần gõ cuối) | • Tối đa 5 sách, 3 tác giả, 3 thể loại có tên chứa từ khóa (không phân biệt dấu)<br>• Ưu tiên khớp phần đầu, sau đó theo `sold_count`. Khách hàng được cộng điểm cho sách thuộc thể loại quan tâm |
-| **3. Có kết quả** | • Độ liên quan = Cosine(vector TF-IDF của từ khóa, vector sách), cộng thêm điểm khi khớp chính xác tên sách hoặc tác giả<br>• Chỉ lấy sách có độ liên quan ≥ 0,05<br>• Khách hàng: `điểm cuối = liên quan + 0,1 × điểm Hybrid`, để sở thích chỉ ảnh hưởng thứ tự giữa các kết quả gần nhau<br>• Kèm mục *"Có thể bạn cũng thích"* (mục 7) |
-| **4. Không có kết quả** | • Gợi ý từ khóa gần đúng bằng **RapidFuzz**, so với tên sách, tác giả, thể loại, ngưỡng ≥ 80: *"Có phải bạn muốn tìm: …"*<br>• Hạ ngưỡng liên quan xuống 0,02 để tìm sách có nội dung gần<br>• Vẫn không có thì hiển thị sách bán chạy |
+| **3. Có kết quả** | • Độ liên quan = Cosine(vector TF-IDF tìm kiếm của từ khóa đã bỏ dấu, vector tìm kiếm của sách), cộng thêm điểm khi khớp chính xác tên sách hoặc tác giả (so khớp không dấu bằng `unaccent`)<br>• Chỉ lấy sách có độ liên quan ≥ 0,05<br>• Khách hàng: `điểm cuối = liên quan + 0,1 × điểm Hybrid`, để sở thích chỉ ảnh hưởng thứ tự giữa các kết quả gần nhau<br>• Kèm mục *"Có thể bạn cũng thích"* (mục 7) |
+| **4. Không có kết quả** | • Gợi ý từ khóa gần đúng bằng **RapidFuzz**, so với tên sách, tác giả, thể loại, ngưỡng ≥ 80: *"Có phải bạn muốn tìm: …"* (`did_you_mean` là chuỗi hoặc `null`)<br>• Hạ ngưỡng liên quan xuống 0,02 để tìm sách có nội dung gần (`fallback.source = "cb"`)<br>• Vẫn không có thì hiển thị sách bán chạy (`fallback.source = "popularity"`)<br>• `recommendations = []` |
 
-Mỗi lượt tìm (trạng thái 3, 4) được ghi vào `search_logs`.
+Mỗi lượt tìm (trạng thái 3, 4) được ghi vào `search_logs`. Định dạng phản hồi: `03-api.md` mục 4.
+
+Trước B18, `GET /api/books?q=` cung cấp tìm kiếm đơn giản (`unaccent` + `ILIKE` trên tên sách, tên tác giả); B18/B20 thay bằng `/api/search` và ô tìm kiếm 4 trạng thái.
 
 ## 9. Cập nhật mô hình và bộ nhớ đệm
 
@@ -188,7 +205,9 @@ Mỗi lượt tìm (trạng thái 3, 4) được ghi vào `search_logs`.
 
 - Nút "Huấn luyện lại ngay" dùng để demo: chạy ngay, trang quản trị hiển thị trạng thái (`running` / `success` / `failed`), thời gian chạy và các chỉ số của lần huấn luyện.
 - Không cho chạy hai lần huấn luyện cùng loại cùng lúc. Nếu đang có lần chạy `running`, nút bị vô hiệu hóa.
-- Mỗi lần huấn luyện ghi một dòng vào `model_training_runs`.
+- Lần chạy `running` quá **30 phút** được coi là bị treo: đánh dấu `failed` và không còn chặn lần huấn luyện mới.
+- Mỗi lần huấn luyện ghi một dòng cho **mỗi loại mô hình** vào `model_training_runs` (huấn luyện `all` tạo hai dòng `tfidf` và `svd`).
+- Thay đổi sách được báo qua `recommendations/services.py::on_book_content_changed(book_id)`. Ở B09 hàm này để rỗng; B19 nối vào tác vụ Celery (gộp thay đổi trong 5 phút).
 - Mô hình lưu ở `artifacts/<loại>/<thời gian>.joblib`. Hệ thống chỉ chuyển sang mô hình mới khi huấn luyện **thành công**; nếu lỗi thì giữ mô hình cũ.
 
 ### 9.2. Bộ nhớ đệm (Redis)
@@ -203,15 +222,30 @@ Mỗi lượt tìm (trạng thái 3, 4) được ghi vào `search_logs`.
 
 Việc xóa bộ nhớ đệm khi người dùng có hành vi mới giúp phần CB phản ánh hành vi gần như tức thời, dù SVD chỉ cập nhật hằng ngày.
 
+**Lọc lại khi đọc:** mỗi lần đọc danh sách từ Redis, hệ thống lọc lại sách bị ẩn, hết hàng, đã mua (và các điều kiện riêng của từng vị trí ở mục 7), rồi bổ sung theo chuỗi dự phòng nếu thiếu. Vì vậy dữ liệu trong bộ nhớ đệm có thể cũ mà vẫn không vi phạm BR15.
+
 ## 10. Dữ liệu mô phỏng
 
 Script `python manage.py generate_simulated_data`:
 
-- Tạo **300 khách hàng giả**, mỗi người thích ngẫu nhiên 1–3 thể loại.
+- Tạo **300 khách hàng giả** (`users.is_simulated = TRUE`), email dạng `sim001@sim.local` … `sim300@sim.local`, mật khẩu chung lấy từ biến môi trường `SIMULATED_USER_PASSWORD`. Mỗi người thích ngẫu nhiên 1–3 thể loại (ghi vào `user_preferred_categories`).
 - Mỗi người có **10–60 lượt tương tác**, trong đó **80%** thuộc thể loại yêu thích.
 - Tạo hành vi theo phễu: xem → (40%) yêu thích hoặc thêm giỏ → (50%) mua → (60%) đánh giá.
 - Sách thuộc thể loại yêu thích được đánh giá 4–5 sao; sách khác 2–4 sao.
-- Toàn bộ dữ liệu có `is_simulated = TRUE`, xóa được bằng `python manage.py clear_simulated_data`.
+- **Dữ liệu nhất quán với nghiệp vụ:**
+  - "Mua" tạo **đơn hàng thật** trạng thái `completed` (có `order_items`, snapshot như đơn thường) và dòng `purchase`.
+  - "Đánh giá" tạo **`reviews` thật** (chỉ với sách đã có trong đơn `completed`, đúng BR11) và dòng `rating`.
+  - "Yêu thích", "thêm giỏ" tạo dòng `wishlists`/`cart_items` tương ứng.
+  - Mọi dòng `user_interactions` có `is_simulated = TRUE`.
+  - Đơn mô phỏng **không trừ tồn kho**.
+- `created_at` của tương tác, đơn, đánh giá và `completed_at` của đơn được **rải ngẫu nhiên trong 90 ngày gần nhất**, đúng thứ tự phễu (xem trước, mua sau, đánh giá sau khi hoàn thành).
+- Sau khi tạo, **tính lại** `sold_count`, `avg_rating`, `rating_count` của mọi sách từ dữ liệu trong DB.
+
+Script `python manage.py clear_simulated_data`:
+
+- Xóa theo `users.is_simulated = TRUE`, theo thứ tự: `user_interactions`, `reviews`, `order_items`, `orders`, `cart_items`, `wishlists`, `user_preferred_categories`, `search_logs`, rồi đến `users`.
+- Sau khi xóa, **tính lại** `sold_count`, `avg_rating`, `rating_count` của mọi sách.
+- Không ảnh hưởng dữ liệu của người dùng thật.
 
 ## 11. Đánh giá thuật toán
 
@@ -231,7 +265,8 @@ Toàn bộ tham số khai báo tập trung trong `settings.RECOMMENDER`:
 | Tham số | Giá trị khởi đầu |
 |---|---|
 | Điểm quy đổi hành vi | Mục 2.1 |
-| Số tương tác gần nhất cho hồ sơ CB | 30 |
+| Số sách gần nhất cho hồ sơ CB | 30 |
+| Trọng số vector thể loại quan tâm trong hồ sơ CB | 3 |
 | Số sách tương tự lưu sẵn mỗi sách | 50 |
 | Tham số SVD | `n_factors=50`, `n_epochs=20`, `lr_all=0.005`, `reg_all=0.02` |
 | Ngưỡng huấn luyện SVD | 50 người dùng, 1.000 cặp |
@@ -244,3 +279,5 @@ Toàn bộ tham số khai báo tập trung trong `settings.RECOMMENDER`:
 | Hệ số cá nhân hóa kết quả tìm kiếm | 0,1 |
 | Ngưỡng RapidFuzz | 80 |
 | Giờ huấn luyện định kỳ | 02:00 |
+| Thời gian gộp thay đổi sách trước khi tính lại TF-IDF | 5 phút |
+| Thời gian tối đa của một lần huấn luyện trước khi coi là treo | 30 phút |

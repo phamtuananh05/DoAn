@@ -67,17 +67,21 @@ Website bán sách trực tuyến có cơ chế gợi ý sách cá nhân hóa, k
 
 `Chờ xác nhận` → `Đã xác nhận` → `Đang giao` → `Hoàn thành`
 
-Đơn có thể chuyển sang `Đã hủy` khi đang ở trạng thái `Chờ xác nhận`.
+Đơn có thể chuyển sang `Đã hủy`:
+- Khách hàng hủy được khi đơn đang `Chờ xác nhận`.
+- Quản trị viên hủy được khi đơn đang `Chờ xác nhận` hoặc `Đã xác nhận`.
+
+Chi tiết chuyển trạng thái: `03-api.md` mục 10.2.
 
 ## 5. Quy tắc nghiệp vụ
 
 ### Tài khoản
 - **BR01:** Email là duy nhất, dùng để đăng nhập.
-- **BR02:** Tài khoản bị khóa không thể đăng nhập.
+- **BR02:** Tài khoản bị khóa không thể đăng nhập; các phiên đang mở bị vô hiệu hóa ngay (`03-api.md` mục 1.2).
 
 ### Giỏ hàng và đặt hàng
 - **BR03:** Giỏ hàng của khách vãng lai lưu trên trình duyệt. Khi đăng nhập, giỏ được gộp vào giỏ của tài khoản.
-- **BR04:** Số lượng trong giỏ không vượt quá tồn kho. Sách hết hàng không thể thêm vào giỏ.
+- **BR04:** Số lượng trong giỏ không vượt quá tồn kho. Sách hết hàng hoặc bị ẩn không thể thêm vào giỏ.
 - **BR05:** Phải đăng nhập mới đặt được hàng. Khách vãng lai bấm "Đặt hàng" thì được chuyển đến trang đăng nhập.
 - **BR06:** Chỉ hỗ trợ thanh toán khi nhận hàng (COD).
 - **BR07:** Đặt hàng thì trừ tồn kho; hủy đơn thì hoàn lại tồn kho.
@@ -89,11 +93,11 @@ Website bán sách trực tuyến có cơ chế gợi ý sách cá nhân hóa, k
 - **BR11:** Chỉ đánh giá được sách nằm trong đơn hàng `Hoàn thành`. Mỗi khách hàng đánh giá mỗi sách một lần, có thể sửa.
 
 ### Sách
-- **BR12:** Sách đã có trong đơn hàng không được xóa, chỉ được ẩn. Sách bị ẩn không hiển thị và không được gợi ý.
+- **BR12:** Không xóa sách, chỉ ẩn (`is_active = FALSE`). Sách bị ẩn không hiển thị và không được gợi ý.
 
 ### Gợi ý
 - **BR13:** Thể loại quan tâm của khách vãng lai lưu trên trình duyệt và được chuyển vào tài khoản khi đăng ký.
-- **BR14:** Hành vi được ghi nhận vào CSDL đối với khách hàng đã đăng nhập. Lịch sử tìm kiếm của khách vãng lai lưu trên trình duyệt.
+- **BR14:** Hành vi được ghi nhận vào CSDL đối với khách hàng đã đăng nhập (không ghi hành vi của tài khoản quản trị). Lịch sử tìm kiếm của khách vãng lai lưu trên trình duyệt.
 - **BR15:** Không gợi ý sách đã mua, sách bị ẩn hoặc hết hàng. Ở trang giỏ hàng, không gợi ý sách đã có trong giỏ.
 - **BR16:** Khi không đủ dữ liệu để gợi ý, hệ thống hiển thị sách bán chạy và sách được đánh giá cao.
 

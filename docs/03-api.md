@@ -29,6 +29,11 @@
   - Nếu nhiều request cùng nhận 401, chỉ gọi refresh **một lần**; các request còn lại chờ và gửi lại sau khi có token mới.
   - Nếu refresh thất bại (refresh token hết hạn hoặc bị vô hiệu hóa): xóa access token trong bộ nhớ, chuyển về trang đăng nhập.
   - **Khi tải lại trang** (access token trong bộ nhớ bị mất): ứng dụng gọi `POST /api/auth/refresh` một lần lúc khởi động để khôi phục phiên đăng nhập. Thất bại thì coi là khách vãng lai.
+  - Nhận 403 `ACCOUNT_LOCKED` ở bất kỳ request nào: xóa access token, đăng xuất và thông báo tài khoản bị khóa.
+- **Tài khoản bị khóa (BR02):**
+  - Mỗi request có token đều kiểm tra `is_active` của người dùng. Tài khoản bị khóa: mọi API cần đăng nhập và cả `/api/auth/refresh` đều trả **403 `ACCOUNT_LOCKED`** (kể cả khi access token còn hạn).
+  - Khi quản trị viên khóa tài khoản: blacklist **toàn bộ** refresh token của người đó.
+- **Đổi mật khẩu:** blacklist mọi refresh token khác của người dùng; phiên hiện tại được cấp access token và cookie refresh token mới.
 - `localStorage` **chỉ** dùng cho dữ liệu của khách vãng lai: giỏ hàng, thể loại quan tâm, lịch sử tìm kiếm. Không lưu token.
 
 ### 1.3. Quyền truy cập
@@ -63,6 +68,33 @@ Trả về mã HTTP phù hợp, kèm nội dung:
 | 404 | Không tìm thấy |
 | 409 | Xung đột, ví dụ đang có lần huấn luyện chạy |
 
+**Danh sách mã lỗi (`code`):**
+
+| `code` | HTTP | Khi nào |
+|---|---|---|
+| `VALIDATION_ERROR` | 400 | Dữ liệu không hợp lệ; `details` chứa lỗi theo từng trường |
+| `EMAIL_EXISTS` | 400 | Đăng ký bằng email đã tồn tại (BR01) |
+| `INVALID_CREDENTIALS` | 401 | Sai email hoặc mật khẩu |
+| `WRONG_PASSWORD` | 400 | Đổi mật khẩu nhưng `old_password` sai |
+| `NOT_AUTHENTICATED` | 401 | Chưa đăng nhập, token hết hạn hoặc không hợp lệ |
+| `ACCOUNT_LOCKED` | 403 | Tài khoản bị khóa (BR02) |
+| `PERMISSION_DENIED` | 403 | Không có quyền (ví dụ khách hàng gọi API quản trị) |
+| `CSRF_HEADER_MISSING` | 403 | Thiếu header `X-Requested-With` ở `/api/auth/refresh`, `/api/auth/logout` |
+| `NOT_FOUND` | 404 | Không tìm thấy |
+| `BOOK_UNAVAILABLE` | 400 | Sách bị ẩn (thêm giỏ, yêu thích, đặt hàng) |
+| `OUT_OF_STOCK` | 400 | Không đủ tồn kho; `details` gồm `book_id`, `available` (số lượng còn lại) |
+| `CART_EMPTY` | 400 | Đặt hàng khi giỏ rỗng |
+| `CANNOT_CANCEL` | 400 | Khách hủy đơn không ở trạng thái `pending` (BR09) |
+| `INVALID_STATUS_TRANSITION` | 400 | Quản trị viên chuyển trạng thái đơn không hợp lệ |
+| `NOT_PURCHASED` | 400 | Đánh giá sách chưa có trong đơn `completed` (BR11) |
+| `ALREADY_REVIEWED` | 400 | Đánh giá lần hai cùng một sách (BR11) |
+| `IN_USE` | 400 | Xóa thể loại, tác giả, nhà xuất bản còn sách liên kết |
+| `CANNOT_LOCK_SELF` | 400 | Quản trị viên tự khóa chính mình |
+| `INVALID_FILE` | 400 | Ảnh bìa sai định dạng hoặc quá 2 MB |
+| `TRAINING_RUNNING` | 409 | Đang có lần huấn luyện cùng loại |
+
+Thêm mã mới khi cần thì cập nhật bảng này.
+
 ### 1.6. Ghi nhận hành vi
 
 Được thực hiện **tự động ở phía server** trong chính các API nghiệp vụ. Frontend không cần gọi API riêng.
@@ -70,10 +102,12 @@ Trả về mã HTTP phù hợp, kèm nội dung:
 | Hành vi | Ghi khi |
 |---|---|
 | `view` | Khách hàng gọi API chi tiết sách |
-| `wishlist` | Thêm vào yêu thích |
-| `cart` | Thêm vào giỏ hàng |
+| `wishlist` | Thêm vào yêu thích (lần thêm lặp lại không ghi) |
+| `cart` | Thêm vào giỏ hàng; gộp giỏ (chỉ với sách **mới** được thêm vào giỏ trên server) |
 | `purchase` | **Đặt hàng thành công** (mỗi sách trong đơn một dòng) |
-| `rating` | Tạo hoặc sửa đánh giá |
+| `rating` | Tạo đánh giá thì thêm dòng; sửa đánh giá thì **cập nhật** dòng đã có (mỗi cặp người dùng – sách một dòng) |
+
+Không ghi hành vi của tài khoản `role = admin`.
 
 **Quy tắc khi hủy đơn:** khi một đơn chuyển sang `cancelled` (do khách hàng hoặc quản trị viên hủy), với **từng sách trong đơn**:
 
@@ -83,17 +117,31 @@ Trả về mã HTTP phù hợp, kèm nội dung:
 
 Quy tắc này nằm trong **một hàm dùng chung** (ví dụ `orders/services.py::cancel_order`), được gọi từ cả API khách hàng hủy đơn và API quản trị viên cập nhật trạng thái. Hàm này cũng hoàn tồn kho và ghi `cancelled_at`, tất cả trong một transaction.
 
+### 1.7. Kiểm tra dữ liệu
+
+| Trường | Quy tắc |
+|---|---|
+| `email` | Đúng định dạng email; chuẩn hóa về chữ thường trước khi lưu và khi đăng nhập |
+| `password`, `new_password` | Tối thiểu 8 ký tự, không được toàn chữ số |
+| `full_name`, `recipient_name` | Bắt buộc, không rỗng sau khi bỏ khoảng trắng đầu cuối, tối đa 100 ký tự |
+| `phone`, `recipient_phone` | Số điện thoại Việt Nam: đúng 10 chữ số, bắt đầu bằng `0` |
+| `shipping_address` | Bắt buộc, không rỗng, tối đa 255 ký tự |
+| `quantity` | Số nguyên ≥ 1 |
+| `rating` | Số nguyên 1–5 |
+
+Lỗi kiểm tra trả 400 `VALIDATION_ERROR`, `details` dạng `{ "<tên trường>": ["<thông báo tiếng Việt>"] }`.
+
 ## 2. Tài khoản
 
 | Phương thức | Đường dẫn | Quyền | Mô tả | UC |
 |---|---|---|---|---|
-| POST | `/api/auth/register` | 🌐 | Đăng ký. Nhận thêm `preferred_category_ids` để chuyển thể loại quan tâm của khách vãng lai vào tài khoản (BR13) | UC07 |
+| POST | `/api/auth/register` | 🌐 | Đăng ký. Bắt buộc `email`, `password`, `full_name`; tùy chọn `preferred_category_ids` để chuyển thể loại quan tâm của khách vãng lai vào tài khoản (BR13). Email trùng trả 400 `EMAIL_EXISTS` | UC07 |
 | POST | `/api/auth/login` | 🌐 | Đăng nhập. Body trả về `access` và thông tin người dùng (gồm `role`); refresh token được đặt vào cookie `httpOnly`, **không** trả trong body. Tài khoản bị khóa trả 403 (BR02) | UC08, UC17 |
 | POST | `/api/auth/refresh` | 🌐 | Đọc refresh token từ cookie, trả `access` mới và đặt lại cookie refresh token mới (xoay vòng). Yêu cầu header `X-Requested-With` | |
 | POST | `/api/auth/logout` | 🌐 | Blacklist refresh token trong cookie và xóa cookie. Yêu cầu header `X-Requested-With` | UC09 |
 | GET | `/api/me` | 👤 | Xem thông tin cá nhân | UC10 |
 | PATCH | `/api/me` | 👤 | Sửa họ tên, số điện thoại, địa chỉ mặc định | UC10 |
-| POST | `/api/me/change-password` | 👤 | Đổi mật khẩu (`old_password`, `new_password`) | UC10 |
+| POST | `/api/me/change-password` | 👤 | Đổi mật khẩu (`old_password`, `new_password`). Blacklist các refresh token khác; trả `access` mới và đặt lại cookie refresh token (mục 1.2) | UC10 |
 | GET | `/api/me/preferred-categories` | 👤 | Xem thể loại quan tâm | UC11 |
 | PUT | `/api/me/preferred-categories` | 👤 | Thay toàn bộ thể loại quan tâm (`category_ids`). Xóa bộ nhớ đệm gợi ý | UC11 |
 
@@ -117,7 +165,8 @@ Quy tắc này nằm trong **một hàm dùng chung** (ví dụ `orders/services
 | `publisher` | `3` | Lọc theo id nhà xuất bản |
 | `min_price`, `max_price` | `50000`, `200000` | Khoảng giá |
 | `in_stock` | `true` | Chỉ sách còn hàng |
-| `ids` | `5,9,14` | Lấy nhiều sách theo id (dùng cho giỏ hàng của khách vãng lai) |
+| `q` | `dac nhan tam` | Tìm đơn giản: lọc bằng `unaccent` + `ILIKE` trên tên sách và tên tác giả. Dùng từ B05 đến khi có `/api/search` (B18) |
+| `ids` | `5,9,14` | Lấy nhiều sách theo id (dùng cho giỏ hàng của khách vãng lai). **Không** trả sách bị ẩn; frontend tự xóa các sách không còn được trả về khỏi giỏ trên trình duyệt |
 | `ordering` | `-created_at`, `price`, `-price`, `-sold_count`, `-avg_rating` | Sắp xếp |
 
 **Dữ liệu một sách trong danh sách** (dùng chung cho mọi danh sách sách, kể cả gợi ý):
@@ -168,8 +217,14 @@ Quy tắc này nằm trong **một hàm dùng chung** (ví dụ `orders/services
 }
 ```
 
-- **Có kết quả:** `results` có dữ liệu, `recommendations` là mục *"Có thể bạn cũng thích"*.
-- **Không có kết quả:** `results` rỗng, `did_you_mean` là từ khóa gần đúng (nếu có), `fallback` là danh sách sách nội dung gần hoặc bán chạy.
+- **Có kết quả:** `results` có dữ liệu, `did_you_mean = null`, `fallback = null`, `recommendations` là mục *"Có thể bạn cũng thích"*.
+- **Không có kết quả:** `results = []`, `recommendations = []`, `did_you_mean` là chuỗi từ khóa gần đúng hoặc `null`, `fallback` có dạng:
+
+```json
+{ "source": "cb", "results": [ ... ] }
+```
+
+`fallback.source` là `cb` (sách nội dung gần, ngưỡng liên quan hạ thấp) hoặc `popularity` (sách bán chạy). Phần tử trong `results`, `recommendations`, `fallback.results` dùng định dạng sách chung (mục 3).
 
 ## 5. Giỏ hàng
 
@@ -177,18 +232,18 @@ Giỏ hàng của khách vãng lai lưu trên trình duyệt (BR03). Các API d�
 
 | Phương thức | Đường dẫn | Quyền | Mô tả | UC |
 |---|---|---|---|---|
-| GET | `/api/cart` | 👤 | Xem giỏ: danh sách sách, số lượng, thành tiền, tạm tính | UC05 |
-| POST | `/api/cart/items` | 👤 | Thêm sách (`book_id`, `quantity`). Đã có thì cộng dồn. Kiểm tra tồn kho (BR04). Ghi `cart` | UC05 |
-| PATCH | `/api/cart/items/{book_id}` | 👤 | Sửa số lượng | UC05 |
+| GET | `/api/cart` | 👤 | Xem giỏ: danh sách sách, số lượng, thành tiền, tạm tính. Mỗi dòng có thêm `is_available` (sách còn hiển thị) và `stock` hiện tại | UC05 |
+| POST | `/api/cart/items` | 👤 | Thêm sách (`book_id`, `quantity`). Đã có thì cộng dồn. Sách bị ẩn trả 400 `BOOK_UNAVAILABLE`; tổng số lượng vượt tồn kho trả 400 `OUT_OF_STOCK` kèm `available` trong `details` (BR04), **không** tự cắt. Ghi `cart` | UC05 |
+| PATCH | `/api/cart/items/{book_id}` | 👤 | Sửa số lượng. Vượt tồn kho trả 400 `OUT_OF_STOCK` | UC05 |
 | DELETE | `/api/cart/items/{book_id}` | 👤 | Xóa sách khỏi giỏ | UC05 |
-| POST | `/api/cart/merge` | 👤 | Gộp giỏ của khách vãng lai vào tài khoản sau khi đăng nhập (`items: [{book_id, quantity}]`). Số lượng vượt tồn kho được giảm về tồn kho | UC05 |
+| POST | `/api/cart/merge` | 👤 | Gộp giỏ của khách vãng lai vào tài khoản sau khi đăng nhập (`items: [{book_id, quantity}]`). Bỏ qua sách bị ẩn hoặc không tồn tại. Số lượng = `max(giỏ server, giỏ khách)`, rồi cắt về tồn kho (sách hết hàng bị bỏ qua). Ghi `cart` cho sách mới được thêm vào giỏ server. Trả về giỏ sau khi gộp | UC05 |
 
 ## 6. Yêu thích
 
 | Phương thức | Đường dẫn | Quyền | Mô tả | UC |
 |---|---|---|---|---|
 | GET | `/api/wishlist` | 👤 | Danh sách sách yêu thích | UC12 |
-| POST | `/api/wishlist` | 👤 | Thêm sách (`book_id`). Ghi `wishlist`, xóa bộ nhớ đệm gợi ý | UC12 |
+| POST | `/api/wishlist` | 👤 | Thêm sách (`book_id`). Ghi `wishlist`, xóa bộ nhớ đệm gợi ý. Đã có trong danh sách thì bỏ qua và trả 200 (idempotent); thêm mới trả 201. Sách bị ẩn trả 400 `BOOK_UNAVAILABLE` | UC12 |
 | DELETE | `/api/wishlist/{book_id}` | 👤 | Bỏ yêu thích | UC12 |
 
 ## 7. Đặt hàng và đơn hàng
@@ -199,7 +254,9 @@ Giỏ hàng của khách vãng lai lưu trên trình duyệt (BR03). Các API d�
 | POST | `/api/orders` | 👤 | Đặt hàng từ giỏ hàng | UC13 |
 | GET | `/api/orders` | 👤 | Lịch sử đơn hàng của mình, lọc theo `?status=` | UC14 |
 | GET | `/api/orders/{code}` | 👤 | Chi tiết đơn | UC14 |
-| POST | `/api/orders/{code}/cancel` | 👤 | Hủy đơn, **chỉ khi `pending`** (BR09). Gọi `cancel_order` (mục 1.6) | UC14 |
+| POST | `/api/orders/{code}/cancel` | 👤 | Hủy đơn, **chỉ khi `pending`** (BR09), nếu không trả 400 `CANNOT_CANCEL`. Gọi `cancel_order` (mục 1.6) | UC14 |
+
+Chi tiết đơn (khách hàng và quản trị viên) hiển thị theo quy tắc snapshot ở `02-database.md` mục 2: mỗi dòng sách trả `book_title`, `unit_price`, `quantity` từ snapshot, kèm `book_slug` và `cover_image` lấy từ sách hiện tại; `book_slug = null` nếu sách đã bị ẩn.
 
 **`POST /api/orders`:**
 
@@ -212,11 +269,13 @@ Giỏ hàng của khách vãng lai lưu trên trình duyệt (BR03). Các API d�
 }
 ```
 
+`recipient_name`, `recipient_phone`, `shipping_address` **bắt buộc** (kiểm tra theo mục 1.7); `note` tùy chọn. Backend **không** tự lấy từ hồ sơ; frontend tự điền sẵn từ `/api/checkout/summary` để khách sửa.
+
 Xử lý trong **một transaction**, khóa dòng sách (`select_for_update`) để tránh bán quá tồn kho:
 
-1. Kiểm tra giỏ không rỗng; mọi sách còn hiển thị và đủ tồn kho.
-2. **Snapshot** thông tin nhận hàng, `shipping_fee`, `book_title`, `unit_price` vào đơn (theo mục 2 của `02-database.md`).
-3. Tính `subtotal`, `total_amount`; sinh `code`; `payment_method = COD`; `status = pending`.
+1. Kiểm tra giỏ không rỗng (`CART_EMPTY`); mọi sách còn hiển thị (`BOOK_UNAVAILABLE`) và đủ tồn kho (`OUT_OF_STOCK`). Có lỗi thì không tạo đơn.
+2. **Snapshot** thông tin nhận hàng, `shipping_fee` (từ `settings.SHIPPING_FEE`), `book_title`, `unit_price` vào đơn (theo mục 2 của `02-database.md`).
+3. Tính `subtotal`, `total_amount`; `payment_method = COD`; `status = pending`. Tạo dòng đơn rồi sinh `code` từ `id` (`02-database.md`, bảng `orders`).
 4. Trừ tồn kho (BR07), xóa giỏ hàng.
 5. Ghi `purchase` cho từng sách; xóa bộ nhớ đệm gợi ý của người dùng.
 
@@ -224,16 +283,16 @@ Xử lý trong **một transaction**, khóa dòng sách (`select_for_update`) đ
 
 | Phương thức | Đường dẫn | Quyền | Mô tả | UC |
 |---|---|---|---|---|
-| POST | `/api/books/{slug}/reviews` | 👤 | Tạo đánh giá (`rating` 1–5, `comment`). Chỉ khi đã có đơn `completed` chứa sách này và chưa đánh giá (BR11). Ghi `rating`, cập nhật `avg_rating`, `rating_count` | UC15 |
-| PATCH | `/api/reviews/{id}` | 👤 | Sửa đánh giá của chính mình | UC15 |
+| POST | `/api/books/{slug}/reviews` | 👤 | Tạo đánh giá (`rating` 1–5, `comment`). Chỉ khi đã có đơn `completed` chứa sách này (`NOT_PURCHASED`) và chưa đánh giá (`ALREADY_REVIEWED`) (BR11). Ghi `rating`, cập nhật `avg_rating`, `rating_count`, xóa bộ nhớ đệm gợi ý | UC15 |
+| PATCH | `/api/reviews/{id}` | 👤 | Sửa đánh giá của chính mình. Cập nhật dòng `rating` đã có trong `user_interactions`, cập nhật `avg_rating`, xóa bộ nhớ đệm gợi ý | UC15 |
 
 ## 9. Gợi ý
 
-Mọi API gợi ý trả về `source` cho biết phương pháp đã dùng (`hybrid` / `cb` / `cf` / `preference` / `popularity`). Thông tin này dùng để kiểm thử và demo.
+Mọi API gợi ý trả về `source` cho biết phương pháp **thực tế** đã dùng (`hybrid` / `cb` / `cf` / `preference` / `popularity`). Ví dụ: α = 1 (không dùng CF) thì `source = "cb"`; chỉ khi có kết hợp CF mới là `"hybrid"`. Nếu phải bổ sung từ bước dự phòng, `source` là phương pháp chính của danh sách (bước đầu tiên trả được kết quả). Thông tin này dùng để kiểm thử và demo.
 
 | Phương thức | Đường dẫn | Quyền | Mô tả | UC |
 |---|---|---|---|---|
-| GET | `/api/recommendations/home?category_ids=` | 🌐 | *"Dành cho bạn"*. Khách hàng: Hybrid. Khách vãng lai: theo `category_ids` lấy từ trình duyệt; không có thì Popularity | UC06, UC16 |
+| GET | `/api/recommendations/home?category_ids=` | 🌐 | *"Dành cho bạn"*. Khách hàng có ≥ 1 tương tác: Hybrid. Khách hàng 0 tương tác: Preference theo thể loại quan tâm đã lưu, không có thì Popularity. Khách vãng lai: Preference theo `category_ids` lấy từ trình duyệt; không có thì Popularity (`04-goi-y.md` mục 7) | UC06, UC16 |
 | GET | `/api/recommendations/popular?type=` | 🌐 | `type=bestseller` hoặc `top_rated` | UC06 |
 | GET | `/api/books/{slug}/similar` | 🌐 | *"Sách tương tự"* (CB) | UC06 |
 | GET | `/api/books/{slug}/also-liked` | 🌐 | *"Người đọc sách này cũng thích"* (CF, dự phòng CB) | UC06 |
@@ -252,10 +311,10 @@ Mọi API gợi ý trả về `source` cho biết phương pháp đã dùng (`hy
 | Phương thức | Đường dẫn | Mô tả | UC |
 |---|---|---|---|
 | GET, POST | `/api/admin/books` | Danh sách (gồm cả sách bị ẩn, lọc `?is_active=`, `?search=`, `?low_stock=true`) và thêm sách | UC18 |
-| GET, PATCH | `/api/admin/books/{id}` | Xem, sửa sách; ẩn hoặc hiện bằng `is_active`. Thay đổi nội dung thì kích hoạt tính lại TF-IDF | UC18 |
+| GET, PATCH | `/api/admin/books/{id}` | Xem, sửa sách; ẩn hoặc hiện bằng `is_active`. Thêm sách, thay đổi nội dung (tên, mô tả, tác giả, thể loại, nhà xuất bản) hoặc ẩn/hiện thì gọi `recommendations/services.py::on_book_content_changed(book_id)` để kích hoạt tính lại TF-IDF | UC18 |
 | POST | `/api/admin/books/{id}/cover` | Tải ảnh bìa (`multipart/form-data`, JPG/PNG/WebP, tối đa 2 MB) | UC18 |
 | GET, POST | `/api/admin/categories` | Danh sách, thêm thể loại | UC19 |
-| PATCH, DELETE | `/api/admin/categories/{id}` | Sửa, xóa (chỉ xóa khi không còn sách, trả 400 nếu còn) | UC19 |
+| PATCH, DELETE | `/api/admin/categories/{id}` | Sửa, xóa (chỉ xóa khi không còn sách, trả 400 `IN_USE` nếu còn) | UC19 |
 | GET, POST | `/api/admin/authors` | Như trên, cho tác giả | UC20 |
 | PATCH, DELETE | `/api/admin/authors/{id}` | | UC20 |
 | GET, POST | `/api/admin/publishers` | Như trên, cho nhà xuất bản | UC21 |
@@ -273,7 +332,7 @@ Không có API xóa sách (BR12).
 | GET | `/api/admin/orders/{code}` | Chi tiết đơn | UC22 |
 | PATCH | `/api/admin/orders/{code}/status` | Cập nhật trạng thái (`status`) theo chuyển đổi hợp lệ bên dưới | UC22 |
 | GET | `/api/admin/users` | Danh sách người dùng, lọc `?role=`, `?is_active=`, `?search=` | UC23 |
-| PATCH | `/api/admin/users/{id}` | Khóa hoặc mở khóa (`is_active`). Không tự khóa chính mình | UC23 |
+| PATCH | `/api/admin/users/{id}` | Khóa hoặc mở khóa (`is_active`). Khóa thì blacklist toàn bộ refresh token của người đó (mục 1.2). Không tự khóa chính mình (`CANNOT_LOCK_SELF`) | UC23 |
 | GET | `/api/admin/reviews` | Danh sách đánh giá, lọc `?is_visible=`, `?book=` | UC24 |
 | PATCH | `/api/admin/reviews/{id}` | Ẩn hoặc hiện (`is_visible`), cập nhật lại `avg_rating`, `rating_count` | UC24 |
 
@@ -294,9 +353,11 @@ Chuyển đổi không hợp lệ trả 400 với `code = INVALID_STATUS_TRANSIT
 |---|---|---|---|
 | GET | `/api/admin/recommender/status` | Trạng thái hiện tại: mô hình đang dùng, lần huấn luyện gần nhất của TF-IDF và SVD, số người dùng/sách/tương tác, có lần nào đang chạy không | UC25 |
 | GET | `/api/admin/recommender/runs` | Lịch sử huấn luyện (`model_training_runs`), lọc `?model_type=` | UC25 |
-| POST | `/api/admin/recommender/train` | **"Huấn luyện lại ngay"** (`model_type`: `all` / `tfidf` / `svd`). Trả 202 kèm `run_id`; trả 409 nếu đang có lần chạy cùng loại | UC25 |
+| POST | `/api/admin/recommender/train` | **"Huấn luyện lại ngay"** (`model_type`: `all` / `tfidf` / `svd`). Trả 202 kèm `run_ids: [..]` (mỗi loại mô hình một dòng `model_training_runs`; `all` tạo hai dòng). Trả 409 `TRAINING_RUNNING` nếu đang có lần chạy cùng loại | UC25 |
 
 Trang quản trị gọi lại `/api/admin/recommender/status` mỗi vài giây khi đang có lần huấn luyện chạy, để cập nhật trạng thái.
+
+Lần huấn luyện ở trạng thái `running` quá 30 phút (`settings.RECOMMENDER`) được coi là bị treo: đánh dấu `failed` (ghi `error_message`) và không còn chặn lần huấn luyện mới.
 
 ### 10.4. Thống kê
 
@@ -306,3 +367,10 @@ Trang quản trị gọi lại `/api/admin/recommender/status` mỗi vài giây 
 | GET | `/api/admin/stats/revenue?from=&to=&group_by=` | Doanh thu theo `day` / `month` (chỉ tính đơn `completed`) | UC26 |
 | GET | `/api/admin/stats/top-books?from=&to=&limit=` | Sách bán chạy trong khoảng thời gian | UC26 |
 | GET | `/api/admin/stats/orders-by-status` | Số đơn theo từng trạng thái | UC26 |
+
+**Quy tắc thống kê:**
+- **Doanh thu** = tổng `subtotal` (không gồm phí vận chuyển) của các đơn `completed`, tính theo `completed_at`.
+- **Sách bán chạy** (`top-books`): tổng `quantity` trong các đơn `completed`, tính theo `completed_at`.
+- Không truyền `from`, `to` thì mặc định **30 ngày gần nhất** (theo múi giờ `Asia/Ho_Chi_Minh`).
+- **Kỳ trước** (trong `overview`) = khoảng thời gian cùng độ dài, nằm ngay trước khoảng đang xem.
+- Dữ liệu mô phỏng **được tính** vào thống kê.
