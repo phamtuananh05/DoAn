@@ -1,0 +1,280 @@
+# Thiết kế cơ sở dữ liệu
+
+## 1. Tổng quan
+
+Hệ quản trị cơ sở dữ liệu: **PostgreSQL**, truy cập qua Django ORM.
+
+Hệ thống gồm **16 bảng**, chia thành 5 nhóm:
+
+| Nhóm | Bảng |
+|---|---|
+| Tài khoản | `users`, `user_preferred_categories` |
+| Danh mục sách | `categories`, `authors`, `publishers`, `books`, `book_authors`, `book_categories` |
+| Mua hàng | `cart_items`, `wishlists`, `orders`, `order_items` |
+| Đánh giá | `reviews` |
+| Gợi ý | `user_interactions`, `search_logs`, `model_training_runs` |
+
+Quy ước chung:
+- Khóa chính `id` kiểu `BIGSERIAL`.
+- Thời gian dùng `TIMESTAMPTZ`; tiền dùng `NUMERIC(12,0)` (đơn vị VNĐ).
+- Tên bảng và tên trường viết bằng tiếng Anh, dạng `snake_case`.
+
+## 2. Nguyên tắc lưu dữ liệu tại thời điểm đặt hàng (snapshot)
+
+> **Quan trọng.** Khi khách hàng đặt hàng, các thông tin sau phải được **sao chép** vào `orders` và `order_items`, không được tham chiếu đến dữ liệu hiện tại:
+>
+> - Thông tin nhận hàng: `recipient_name`, `recipient_phone`, `shipping_address` (lấy từ hồ sơ `users` hoặc do khách nhập lúc đặt).
+> - Phí vận chuyển: `shipping_fee`.
+> - Tên sách và đơn giá: `book_title`, `unit_price`.
+>
+> Sau khi đơn được tạo, việc khách đổi địa chỉ trong hồ sơ, hoặc quản trị viên đổi tên sách, giá sách, phí vận chuyển **không được làm thay đổi** các đơn hàng đã có.
+
+## 3. Chi tiết các bảng
+
+### 3.1. Nhóm tài khoản
+
+**`users`**: người dùng, gồm cả khách hàng và quản trị viên (phân biệt bằng `role`)
+
+| Trường | Kiểu | Ràng buộc | Mô tả |
+|---|---|---|---|
+| id | BIGSERIAL | PK | |
+| email | VARCHAR(255) | UNIQUE, NOT NULL | Dùng để đăng nhập (BR01) |
+| password | VARCHAR(128) | NOT NULL | Mật khẩu đã mã hóa |
+| full_name | VARCHAR(100) | NOT NULL | |
+| phone | VARCHAR(15) | | Số điện thoại mặc định |
+| address | VARCHAR(255) | | Địa chỉ nhận hàng mặc định |
+| role | VARCHAR(20) | NOT NULL, mặc định `customer` | `customer` / `admin` |
+| is_active | BOOLEAN | NOT NULL, mặc định TRUE | FALSE = bị khóa (BR02) |
+| date_joined | TIMESTAMPTZ | NOT NULL | |
+| last_login | TIMESTAMPTZ | | |
+
+**`user_preferred_categories`**: thể loại quan tâm (UC01, UC11)
+
+| Trường | Kiểu | Ràng buộc | Mô tả |
+|---|---|---|---|
+| id | BIGSERIAL | PK | |
+| user_id | BIGINT | FK → users, NOT NULL | |
+| category_id | BIGINT | FK → categories, NOT NULL | |
+| created_at | TIMESTAMPTZ | NOT NULL | |
+
+Ràng buộc: UNIQUE (`user_id`, `category_id`).
+
+### 3.2. Nhóm danh mục sách
+
+**`categories`**
+
+| Trường | Kiểu | Ràng buộc | Mô tả |
+|---|---|---|---|
+| id | BIGSERIAL | PK | |
+| name | VARCHAR(100) | UNIQUE, NOT NULL | |
+| slug | VARCHAR(120) | UNIQUE, NOT NULL | Dùng cho đường dẫn |
+| description | TEXT | | |
+
+**`authors`**
+
+| Trường | Kiểu | Ràng buộc | Mô tả |
+|---|---|---|---|
+| id | BIGSERIAL | PK | |
+| name | VARCHAR(150) | NOT NULL | |
+| bio | TEXT | | Tiểu sử |
+
+**`publishers`**
+
+| Trường | Kiểu | Ràng buộc | Mô tả |
+|---|---|---|---|
+| id | BIGSERIAL | PK | |
+| name | VARCHAR(150) | UNIQUE, NOT NULL | |
+
+**`books`**
+
+| Trường | Kiểu | Ràng buộc | Mô tả |
+|---|---|---|---|
+| id | BIGSERIAL | PK | |
+| title | VARCHAR(255) | NOT NULL | |
+| slug | VARCHAR(280) | UNIQUE, NOT NULL | |
+| description | TEXT | NOT NULL | Mô tả sách, dùng cho TF-IDF |
+| price | NUMERIC(12,0) | NOT NULL, ≥ 0 | Giá hiện tại |
+| stock | INTEGER | NOT NULL, ≥ 0 | Tồn kho (BR04) |
+| cover_image | VARCHAR(255) | | Đường dẫn ảnh bìa |
+| publisher_id | BIGINT | FK → publishers | |
+| publish_year | SMALLINT | | |
+| pages | INTEGER | | |
+| is_active | BOOLEAN | NOT NULL, mặc định TRUE | FALSE = bị ẩn (BR12) |
+| sold_count | INTEGER | NOT NULL, mặc định 0 | Số lượng đã bán, dùng cho gợi ý bán chạy |
+| avg_rating | NUMERIC(2,1) | NOT NULL, mặc định 0 | Điểm đánh giá trung bình |
+| rating_count | INTEGER | NOT NULL, mặc định 0 | Số lượt đánh giá |
+| created_at | TIMESTAMPTZ | NOT NULL | |
+| updated_at | TIMESTAMPTZ | NOT NULL | Thay đổi nội dung thì tính lại TF-IDF |
+
+`sold_count`, `avg_rating`, `rating_count` là trường tính sẵn: cập nhật khi đơn hàng chuyển sang `completed` hoặc khi có đánh giá mới/sửa/ẩn. Mục đích là truy vấn sách bán chạy và đánh giá cao nhanh hơn.
+
+**`book_authors`**: một sách có thể có nhiều tác giả
+
+| Trường | Kiểu | Ràng buộc |
+|---|---|---|
+| book_id | BIGINT | FK → books, NOT NULL |
+| author_id | BIGINT | FK → authors, NOT NULL |
+
+Khóa chính: (`book_id`, `author_id`).
+
+**`book_categories`**: một sách có thể thuộc nhiều thể loại
+
+| Trường | Kiểu | Ràng buộc |
+|---|---|---|
+| book_id | BIGINT | FK → books, NOT NULL |
+| category_id | BIGINT | FK → categories, NOT NULL |
+
+Khóa chính: (`book_id`, `category_id`).
+
+### 3.3. Nhóm mua hàng
+
+**`cart_items`**: giỏ hàng của khách hàng đã đăng nhập (giỏ của khách vãng lai lưu trên trình duyệt, BR03)
+
+| Trường | Kiểu | Ràng buộc | Mô tả |
+|---|---|---|---|
+| id | BIGSERIAL | PK | |
+| user_id | BIGINT | FK → users, NOT NULL | |
+| book_id | BIGINT | FK → books, NOT NULL | |
+| quantity | INTEGER | NOT NULL, ≥ 1 | |
+| added_at | TIMESTAMPTZ | NOT NULL | |
+
+Ràng buộc: UNIQUE (`user_id`, `book_id`).
+
+**`wishlists`**
+
+| Trường | Kiểu | Ràng buộc | Mô tả |
+|---|---|---|---|
+| id | BIGSERIAL | PK | |
+| user_id | BIGINT | FK → users, NOT NULL | |
+| book_id | BIGINT | FK → books, NOT NULL | |
+| created_at | TIMESTAMPTZ | NOT NULL | |
+
+Ràng buộc: UNIQUE (`user_id`, `book_id`).
+
+**`orders`**
+
+| Trường | Kiểu | Ràng buộc | Mô tả |
+|---|---|---|---|
+| id | BIGSERIAL | PK | |
+| code | VARCHAR(20) | UNIQUE, NOT NULL | Mã đơn hiển thị, ví dụ `DH20270115001` |
+| user_id | BIGINT | FK → users, NOT NULL | |
+| recipient_name | VARCHAR(100) | NOT NULL | **Snapshot** lúc đặt hàng |
+| recipient_phone | VARCHAR(15) | NOT NULL | **Snapshot** lúc đặt hàng |
+| shipping_address | VARCHAR(255) | NOT NULL | **Snapshot** lúc đặt hàng |
+| note | TEXT | | Ghi chú của khách |
+| subtotal | NUMERIC(12,0) | NOT NULL | Tổng tiền sách = Σ (`unit_price` × `quantity`) |
+| shipping_fee | NUMERIC(12,0) | NOT NULL, mặc định 30000 | **Snapshot** phí vận chuyển lúc đặt hàng |
+| total_amount | NUMERIC(12,0) | NOT NULL | = `subtotal` + `shipping_fee` |
+| payment_method | VARCHAR(20) | NOT NULL, mặc định `COD` | Chừa sẵn cho VNPay sau này |
+| status | VARCHAR(20) | NOT NULL, mặc định `pending` | `pending` / `confirmed` / `shipping` / `completed` / `cancelled` |
+| created_at | TIMESTAMPTZ | NOT NULL | |
+| updated_at | TIMESTAMPTZ | NOT NULL | |
+| completed_at | TIMESTAMPTZ | | |
+| cancelled_at | TIMESTAMPTZ | | |
+
+Phí vận chuyển cố định **30.000đ**, khai báo một chỗ trong cấu hình (`settings.SHIPPING_FEE`). Giá trị này được chép vào `orders.shipping_fee` lúc đặt hàng.
+
+**`order_items`**
+
+| Trường | Kiểu | Ràng buộc | Mô tả |
+|---|---|---|---|
+| id | BIGSERIAL | PK | |
+| order_id | BIGINT | FK → orders, NOT NULL | |
+| book_id | BIGINT | FK → books, NOT NULL | |
+| book_title | VARCHAR(255) | NOT NULL | **Snapshot** tên sách lúc đặt hàng |
+| unit_price | NUMERIC(12,0) | NOT NULL | **Snapshot** đơn giá lúc đặt hàng (BR08) |
+| quantity | INTEGER | NOT NULL, ≥ 1 | |
+
+### 3.4. Nhóm đánh giá
+
+**`reviews`**
+
+| Trường | Kiểu | Ràng buộc | Mô tả |
+|---|---|---|---|
+| id | BIGSERIAL | PK | |
+| user_id | BIGINT | FK → users, NOT NULL | |
+| book_id | BIGINT | FK → books, NOT NULL | |
+| rating | SMALLINT | NOT NULL, 1–5 | |
+| comment | TEXT | | |
+| is_visible | BOOLEAN | NOT NULL, mặc định TRUE | Quản trị viên ẩn đánh giá vi phạm (UC24) |
+| created_at | TIMESTAMPTZ | NOT NULL | |
+| updated_at | TIMESTAMPTZ | NOT NULL | |
+
+Ràng buộc: UNIQUE (`user_id`, `book_id`) (BR11).
+
+### 3.5. Nhóm gợi ý
+
+**`user_interactions`**: hành vi của khách hàng với sách, dữ liệu đầu vào cho SVD (UC27)
+
+| Trường | Kiểu | Ràng buộc | Mô tả |
+|---|---|---|---|
+| id | BIGSERIAL | PK | |
+| user_id | BIGINT | FK → users, NOT NULL | |
+| book_id | BIGINT | FK → books, NOT NULL | |
+| type | VARCHAR(20) | NOT NULL | `view` / `wishlist` / `cart` / `purchase` / `rating` |
+| value | SMALLINT | | Số sao khi `type = rating` |
+| is_simulated | BOOLEAN | NOT NULL, mặc định FALSE | Đánh dấu dữ liệu mô phỏng |
+| created_at | TIMESTAMPTZ | NOT NULL | |
+
+Chỉ mục: (`user_id`, `created_at`), (`book_id`), (`type`).
+
+Điểm quy đổi cho từng loại hành vi được quy định trong `04-goi-y.md`, không lưu cố định trong bảng. Như vậy có thể đổi cách tính mà không phải sửa dữ liệu.
+
+**`search_logs`**: lịch sử tìm kiếm, dùng cho gợi ý từ khóa phổ biến và gợi ý theo sở thích
+
+| Trường | Kiểu | Ràng buộc | Mô tả |
+|---|---|---|---|
+| id | BIGSERIAL | PK | |
+| user_id | BIGINT | FK → users, NULL được | NULL nếu là khách vãng lai |
+| keyword | VARCHAR(255) | NOT NULL | Từ khóa đã chuẩn hóa (chữ thường, bỏ khoảng trắng thừa) |
+| category_id | BIGINT | FK → categories, NULL được | Nếu tìm theo thể loại |
+| result_count | INTEGER | NOT NULL | Số kết quả trả về |
+| created_at | TIMESTAMPTZ | NOT NULL | |
+
+Chỉ mục: (`keyword`), (`user_id`, `created_at`).
+
+Lượt tìm của khách vãng lai vẫn được ghi (không gắn người dùng) để thống kê từ khóa phổ biến. Lịch sử tìm kiếm *hiển thị* cho khách vãng lai lấy từ trình duyệt (BR14).
+
+**`model_training_runs`**: lịch sử huấn luyện mô hình gợi ý (UC25, UC28)
+
+| Trường | Kiểu | Ràng buộc | Mô tả |
+|---|---|---|---|
+| id | BIGSERIAL | PK | |
+| model_type | VARCHAR(20) | NOT NULL | `tfidf` / `svd` |
+| status | VARCHAR(20) | NOT NULL | `running` / `success` / `failed` |
+| trigger | VARCHAR(20) | NOT NULL | `schedule` / `manual` / `data_change` |
+| triggered_by | BIGINT | FK → users, NULL được | Quản trị viên bấm huấn luyện lại |
+| num_users | INTEGER | | Số người dùng tham gia huấn luyện |
+| num_books | INTEGER | | |
+| num_interactions | INTEGER | | |
+| metrics | JSONB | | Ví dụ `{"rmse": 0.92, "precision_at_10": 0.18}` |
+| artifact_path | VARCHAR(255) | | Đường dẫn file mô hình đã lưu |
+| error_message | TEXT | | |
+| started_at | TIMESTAMPTZ | NOT NULL | |
+| finished_at | TIMESTAMPTZ | | |
+
+## 4. Dữ liệu không lưu trong PostgreSQL
+
+| Dữ liệu | Nơi lưu | Lý do |
+|---|---|---|
+| Ma trận TF-IDF, mô hình SVD | File `.joblib` trong thư mục `artifacts/` | Kích thước lớn, chỉ cần nạp khi tính gợi ý |
+| Kết quả gợi ý đã tính sẵn (theo người dùng, theo sách) | Redis | Trả về nhanh, xóa khi huấn luyện lại |
+| Giỏ hàng, thể loại quan tâm, lịch sử tìm kiếm của khách vãng lai | `localStorage` trên trình duyệt | Khách chưa có tài khoản (BR03, BR13, BR14) |
+
+## 5. Quan hệ giữa các bảng
+
+- `users` 1 – n `orders`, `cart_items`, `wishlists`, `reviews`, `user_interactions`, `search_logs`
+- `users` n – n `categories` (qua `user_preferred_categories`)
+- `orders` 1 – n `order_items`
+- `books` 1 – n `order_items`, `cart_items`, `wishlists`, `reviews`, `user_interactions`
+- `books` n – n `authors` (qua `book_authors`)
+- `books` n – n `categories` (qua `book_categories`)
+- `publishers` 1 – n `books`
+
+## 6. Quy tắc xóa dữ liệu
+
+- `books`: không xóa sách đã có trong đơn, chỉ đặt `is_active = FALSE` (BR12). FK từ `order_items` dùng `ON DELETE PROTECT`.
+- `users`: không xóa, chỉ khóa (`is_active = FALSE`).
+- `categories`, `authors`, `publishers`: chỉ xóa được khi không còn sách nào liên kết (`PROTECT`).
+- `orders`: không xóa, chỉ hủy (`status = cancelled`). Xóa `orders` (nếu có) thì xóa luôn `order_items` (`CASCADE`).
+- `cart_items`, `wishlists`, `user_preferred_categories`: xóa theo người dùng hoặc sách (`CASCADE`).

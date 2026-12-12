@@ -1,0 +1,171 @@
+# CLAUDE.md
+
+## Dự án
+
+**Website bán sách trực tuyến có cơ chế gợi ý sách cá nhân hóa**, thuộc đồ án tốt nghiệp *"Xây dựng hệ thống bán hàng với cơ chế gợi ý sản phẩm cá nhân hóa"*.
+
+- **3 vai trò:** Khách vãng lai, Khách hàng, Quản trị viên.
+- **Trọng tâm:** cơ chế gợi ý **Hybrid Filtering**, kết hợp Content-based Filtering (TF-IDF) và Collaborative Filtering (SVD), trọng số thay đổi theo lượng dữ liệu; kèm gợi ý trong tìm kiếm.
+
+## Tài liệu thiết kế (đọc trước khi làm)
+
+| File | Nội dung | Đọc khi |
+|---|---|---|
+| `docs/01-yeu-cau.md` | Tác nhân, Use Case (UC01–UC28), quy tắc nghiệp vụ (BR01–BR16), ngoài phạm vi | Mọi bước |
+| `docs/02-database.md` | 16 bảng, ràng buộc, quy tắc snapshot, quy tắc xóa | Làm models, đơn hàng |
+| `docs/03-api.md` | Quy ước API, xác thực bằng cookie `httpOnly`, toàn bộ endpoint | Làm API, frontend |
+| `docs/04-goi-y.md` | Thuật toán, trọng số, ngưỡng, bộ nhớ đệm, huấn luyện, đánh giá | Giai đoạn gợi ý |
+| `docs/05-ke-hoach.md` | Các bước B01–B23, tài liệu tham chiếu, tiêu chí hoàn thành | **Mỗi lần bắt đầu làm việc** |
+
+Tài liệu thiết kế là nguồn chính xác nhất. Nếu code và tài liệu khác nhau, làm theo tài liệu hoặc hỏi lại.
+
+## Cách làm việc
+
+1. Mở `docs/05-ke-hoach.md`, xác định bước được yêu cầu (hoặc bước đầu tiên chưa đánh dấu `[x]`).
+2. Đọc **các tài liệu tham chiếu** ghi ở bước đó.
+3. **Chỉ làm đúng bước đó**, không làm trước bước sau.
+4. Viết test theo tiêu chí hoàn thành; chạy toàn bộ test và đảm bảo đạt.
+5. Đánh dấu `[x]` vào bước trong `docs/05-ke-hoach.md`.
+6. Commit với nội dung dạng `B05: API danh mục sách`.
+7. Báo lại ngắn gọn: đã làm gì, file nào thay đổi, cách kiểm tra.
+
+- Tài liệu chưa rõ hoặc mâu thuẫn → **dừng lại hỏi**, không tự suy đoán.
+- Cần đổi thiết kế → hỏi trước, sau đó cập nhật file tài liệu tương ứng trong `docs/`.
+- Không tự thêm tính năng ngoài tài liệu.
+
+## Công nghệ
+
+| Thành phần | Công nghệ |
+|---|---|
+| Backend | Python, Django, Django REST Framework, SimpleJWT |
+| Frontend | React, Vite, **TypeScript** (`strict`), **Tailwind CSS**, Axios |
+| Cơ sở dữ liệu | PostgreSQL (bật extension `unaccent`) |
+| Gợi ý | pandas, scikit-learn (TF-IDF), **Surprise** (SVD), RapidFuzz |
+| Tác vụ nền, bộ nhớ đệm | Celery, Celery Beat, Redis |
+| Triển khai | Docker, Docker Compose |
+| Kiểm thử | Backend: `pytest`, `pytest-django`. Frontend: `Vitest`, `React Testing Library` |
+
+## Cấu trúc thư mục
+
+```
+bookstore/
+├── CLAUDE.md
+├── README.md
+├── docker-compose.yml          # môi trường phát triển (B01–B22)
+├── docker-compose.prod.yml     # môi trường chạy thật (B23)
+├── .env.example
+├── docs/                       # tài liệu thiết kế
+├── data/
+│   └── books.csv               # dữ liệu sách thật
+├── backend/
+│   ├── config/                 # settings, urls, celery
+│   ├── accounts/               # người dùng, xác thực, thể loại quan tâm
+│   ├── catalog/                # sách, thể loại, tác giả, nhà xuất bản
+│   ├── shopping/               # giỏ hàng, yêu thích
+│   ├── orders/                 # đặt hàng, đơn hàng (services.py: cancel_order)
+│   ├── reviews/                # đánh giá
+│   ├── interactions/           # ghi nhận hành vi
+│   ├── search/                 # tìm kiếm, search_logs
+│   ├── recommendations/        # TF-IDF, SVD, Hybrid, huấn luyện, đánh giá
+│   ├── stats/                  # thống kê
+│   ├── media/                  # ảnh bìa (Docker volume)
+│   ├── artifacts/              # mô hình đã huấn luyện (Docker volume)
+│   └── reports/                # kết quả đánh giá thuật toán
+└── frontend/
+    └── src/
+        ├── api/                # Axios client, interceptor, các hàm gọi API
+        ├── pages/              # trang khách hàng
+        ├── admin/              # trang quản trị
+        ├── components/
+        ├── hooks/
+        └── types/
+```
+
+Logic nghiệp vụ đặt trong `services.py` của từng app, không viết dồn trong view hay serializer.
+
+## Lệnh thường dùng
+
+```bash
+# Chạy môi trường phát triển
+docker compose up -d
+docker compose logs -f backend
+
+# Lệnh Django (chạy trong container)
+docker compose exec backend python manage.py migrate
+docker compose exec backend python manage.py import_books data/books.csv
+docker compose exec backend python manage.py create_admin
+docker compose exec backend python manage.py generate_simulated_data
+docker compose exec backend python manage.py clear_simulated_data
+docker compose exec backend python manage.py evaluate_recommender
+docker compose exec backend python manage.py setup_demo
+
+# Kiểm thử
+docker compose exec backend pytest
+docker compose exec frontend npm run test
+docker compose exec frontend npm run lint
+docker compose exec frontend npm run typecheck
+
+# Chạy thật
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+Khi tạo lệnh mới, cập nhật danh sách này.
+
+## Quy tắc bắt buộc
+
+Các quy tắc dưới đây dễ làm sai và ảnh hưởng lớn. Luôn kiểm tra lại trước khi hoàn thành bước liên quan.
+
+### Đơn hàng
+- **Snapshot khi đặt hàng:** chép `recipient_name`, `recipient_phone`, `shipping_address`, `shipping_fee`, `book_title`, `unit_price` vào đơn. Không tham chiếu dữ liệu hiện tại của `users` hay `books` khi hiển thị đơn cũ (`02-database.md` mục 2).
+- Đặt hàng chạy trong **một transaction** với `select_for_update` trên các dòng sách.
+- **Mọi thao tác hủy đơn** (khách hoặc quản trị viên) đều gọi `orders/services.py::cancel_order`: hoàn tồn kho, xóa `purchase` theo quy tắc ở `03-api.md` mục 1.6, xóa bộ nhớ đệm gợi ý.
+- Khách hàng chỉ hủy được đơn `pending`; quản trị viên hủy được `pending` và `confirmed`.
+- Phí vận chuyển lấy từ `settings.SHIPPING_FEE`, không viết cứng.
+
+### Xác thực
+- Refresh token **chỉ** nằm trong cookie `httpOnly`; không bao giờ trả trong body.
+- Access token **chỉ** giữ trong bộ nhớ React; **không lưu token vào `localStorage`**.
+- `localStorage` chỉ dùng cho giỏ hàng, thể loại quan tâm, lịch sử tìm kiếm của khách vãng lai.
+- `/api/auth/refresh` và `/api/auth/logout` bắt buộc header `X-Requested-With`.
+
+### Dữ liệu
+- **Không xóa sách**, chỉ ẩn (`is_active = FALSE`). Không xóa người dùng, chỉ khóa.
+- Sách bị ẩn không hiển thị ở phía khách hàng và không được gợi ý.
+
+### Gợi ý
+- Hành vi người dùng được ghi **ở phía server** trong các API nghiệp vụ, không có API ghi hành vi riêng cho frontend.
+- Mọi trọng số, ngưỡng, tham số lấy từ `settings.RECOMMENDER`; không viết cứng trong code.
+- Danh sách gợi ý **không bao giờ rỗng**: luôn có chuỗi dự phòng Hybrid → CB → Preference → Popularity.
+- Mọi API gợi ý trả trường `source`.
+- Chỉ chuyển sang mô hình mới khi huấn luyện thành công.
+
+## Quy ước code
+
+### Chung
+- Tên biến, hàm, lớp, bảng, trường: **tiếng Anh**.
+- Chú thích trong code và thông báo commit: **tiếng Việt**.
+- Mọi nội dung hiển thị cho người dùng (giao diện, thông báo lỗi `message`): **tiếng Việt**.
+- Tiền tệ là số nguyên VNĐ; hiển thị dạng `86.000đ`.
+- Không đưa mật khẩu, khóa bí mật vào code; dùng biến môi trường và cập nhật `.env.example`.
+
+### Backend
+- Định dạng bằng `ruff format`, kiểm tra bằng `ruff check`.
+- Lỗi nghiệp vụ trả đúng định dạng chung và mã `code` viết hoa (ví dụ `OUT_OF_STOCK`, `INVALID_STATUS_TRANSITION`).
+- Mỗi app có thư mục `tests/`; mỗi quy tắc nghiệp vụ (BR) có ít nhất một test.
+
+### Frontend
+- TypeScript `strict`, không dùng `any`.
+- Kiểu dữ liệu trả về từ API khai báo trong `src/types/`.
+- Mọi lời gọi API đi qua `src/api/`, không gọi Axios trực tiếp trong component.
+- Giao diện responsive, kiểm tra trên màn hình điện thoại.
+
+## Ngoài phạm vi (không làm)
+
+- Quên mật khẩu, khôi phục mật khẩu qua email.
+- Đăng nhập bằng Google, Facebook.
+- Thanh toán trực tuyến (chỉ COD), kết nối đơn vị vận chuyển.
+- Mã giảm giá, khuyến mãi.
+- Ứng dụng di động.
+- Thư viện tách từ tiếng Việt (dùng n-gram âm tiết); giảm trọng số theo thời gian (time decay).
+
+VNPay sandbox chỉ làm khi đã hoàn thành B23 và được yêu cầu.
