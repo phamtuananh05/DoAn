@@ -114,7 +114,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - *Tài liệu:* `03-api.md` mục 3, 1.6.
   - *Tiêu chí:* sách bị ẩn không xuất hiện (kể cả qua `ids`); test từng bộ lọc và cách sắp xếp; `q=dac nhan tam` tìm được "Đắc Nhân Tâm".
 
-- [ ] **B06. API giỏ hàng và yêu thích**
+- [x] **B06. API giỏ hàng và yêu thích**
   - Giỏ hàng (thêm, sửa, xóa, gộp giỏ), yêu thích; ghi `cart`, `wishlist`.
   - *Tài liệu:* `03-api.md` mục 5, 6; `01-yeu-cau.md` BR03, BR04, BR10.
   - *Tiêu chí:* test thêm/sửa vượt tồn kho trả 400 `OUT_OF_STOCK` kèm `available`; sách bị ẩn trả 400 `BOOK_UNAVAILABLE`; gộp giỏ lấy `max` rồi cắt về tồn kho, bỏ qua sách bị ẩn; thêm yêu thích lần hai trả 200 và không tạo dòng mới.
@@ -122,6 +122,8 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
 - [ ] **B07. API đặt hàng và đơn hàng**
   - Tóm tắt thanh toán, đặt hàng (transaction, `select_for_update`, snapshot), lịch sử, chi tiết, khách hủy đơn.
   - Hàm dùng chung `orders/services.py::cancel_order`: hoàn tồn kho, xóa `purchase` theo quy tắc, xóa bộ nhớ đệm.
+  - API của khách dùng `permission_classes = [IsAuthenticated, IsCustomer]` (👤, quản trị viên nhận 403).
+  - **Thứ tự khóa cố định để tránh deadlock:** luôn khóa dòng `users` trước, sau đó khóa các dòng `books` theo `id` tăng dần (`select_for_update().order_by("id")`). Đặt hàng và hủy đơn (hoàn tồn kho) phải theo đúng thứ tự này; thao tác giỏ hàng (B06) đã khóa dòng `users`.
   - *Tài liệu:* `03-api.md` mục 7, 1.6; `02-database.md` mục 2; `01-yeu-cau.md` BR05 – BR09.
   - *Tiêu chí:*
     - Test đổi địa chỉ hồ sơ, giá sách, tên sách hoặc `SHIPPING_FEE` sau khi đặt **không** làm đổi đơn cũ.
@@ -133,6 +135,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
 
 - [ ] **B08. API đánh giá**
   - Tạo, sửa đánh giá; cập nhật `avg_rating`, `rating_count`; ghi `rating`.
+  - Tạo, sửa đánh giá dùng `permission_classes = [IsAuthenticated, IsCustomer]` (👤, quản trị viên nhận 403).
   - *Tài liệu:* `03-api.md` mục 8; `01-yeu-cau.md` BR11.
   - *Tiêu chí:* test chưa có đơn `completed` thì không đánh giá được; mỗi sách chỉ đánh giá một lần.
 

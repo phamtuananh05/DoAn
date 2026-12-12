@@ -43,7 +43,8 @@
 | Ký hiệu | Ý nghĩa |
 |---|---|
 | 🌐 Công khai | Ai cũng gọi được. Nếu có token thì kết quả được cá nhân hóa |
-| 👤 Khách hàng | Phải đăng nhập |
+| 🔑 Đã đăng nhập | Phải đăng nhập, mọi vai trò (khách hàng và quản trị viên) |
+| 👤 Khách hàng | Phải đăng nhập và **chỉ khách hàng** (`role = customer`). Chưa đăng nhập trả 401 `NOT_AUTHENTICATED`; quản trị viên gọi trả **403 `PERMISSION_DENIED`** (permission `accounts/permissions.py::IsCustomer`) |
 | 🛠 Quản trị | Phải đăng nhập với `role = admin` |
 
 ### 1.4. Phân trang
@@ -89,7 +90,7 @@ Trả về mã HTTP phù hợp, kèm nội dung:
 | `CSRF_HEADER_MISSING` | 403 | Thiếu header `X-Requested-With` ở `/api/auth/refresh`, `/api/auth/logout` |
 | `NOT_FOUND` | 404 | Không tìm thấy |
 | `BOOK_UNAVAILABLE` | 400 | Sách bị ẩn (thêm giỏ, yêu thích, đặt hàng) |
-| `OUT_OF_STOCK` | 400 | Không đủ tồn kho; `details` gồm `book_id`, `available` (số lượng còn lại) |
+| `OUT_OF_STOCK` | 400 | Không đủ tồn kho; `details` gồm `book_id`, `available` (tồn kho hiện tại). Ở giỏ hàng có thêm `in_cart` (số lượng đang có trong giỏ) |
 | `CART_EMPTY` | 400 | Đặt hàng khi giỏ rỗng |
 | `CANNOT_CANCEL` | 400 | Khách hủy đơn không ở trạng thái `pending` (BR09) |
 | `INVALID_STATUS_TRANSITION` | 400 | Quản trị viên chuyển trạng thái đơn không hợp lệ |
@@ -150,9 +151,9 @@ Lỗi kiểm tra trả 400 `VALIDATION_ERROR`, `details` dạng `{ "<tên trư�
 | POST | `/api/auth/login` | 🌐 | Đăng nhập. Body trả về `access` và thông tin người dùng (gồm `role`); refresh token được đặt vào cookie `httpOnly`, **không** trả trong body. Tài khoản bị khóa trả 403 (BR02) | UC08, UC17 |
 | POST | `/api/auth/refresh` | 🌐 | Đọc refresh token từ cookie, trả `access` mới và đặt lại cookie refresh token mới (xoay vòng). Yêu cầu header `X-Requested-With` | |
 | POST | `/api/auth/logout` | 🌐 | Blacklist refresh token trong cookie và xóa cookie; trả 204, kể cả khi không có cookie hoặc cookie hỏng. Yêu cầu header `X-Requested-With` | UC09 |
-| GET | `/api/me` | 👤 | Xem thông tin cá nhân | UC10 |
-| PATCH | `/api/me` | 👤 | Sửa họ tên, số điện thoại, địa chỉ mặc định | UC10 |
-| POST | `/api/me/change-password` | 👤 | Đổi mật khẩu (`old_password`, `new_password`). Blacklist các refresh token khác; trả `access` mới và đặt lại cookie refresh token (mục 1.2) | UC10 |
+| GET | `/api/me` | 🔑 | Xem thông tin cá nhân | UC10 |
+| PATCH | `/api/me` | 🔑 | Sửa họ tên, số điện thoại, địa chỉ mặc định | UC10 |
+| POST | `/api/me/change-password` | 🔑 | Đổi mật khẩu (`old_password`, `new_password`). Blacklist các refresh token khác; trả `access` mới và đặt lại cookie refresh token (mục 1.2) | UC10 |
 | GET | `/api/me/preferred-categories` | 👤 | Xem thể loại quan tâm | UC11 |
 | PUT | `/api/me/preferred-categories` | 👤 | Thay toàn bộ thể loại quan tâm (`category_ids`). Xóa bộ nhớ đệm gợi ý | UC11 |
 
@@ -271,18 +272,35 @@ Giỏ hàng của khách vãng lai lưu trên trình duyệt (BR03). Các API d�
 | Phương thức | Đường dẫn | Quyền | Mô tả | UC |
 |---|---|---|---|---|
 | GET | `/api/cart` | 👤 | Xem giỏ: danh sách sách, số lượng, thành tiền, tạm tính. Mỗi dòng có thêm `is_available` (sách còn hiển thị) và `stock` hiện tại | UC05 |
-| POST | `/api/cart/items` | 👤 | Thêm sách (`book_id`, `quantity`). Đã có thì cộng dồn. Sách bị ẩn trả 400 `BOOK_UNAVAILABLE`; tổng số lượng vượt tồn kho trả 400 `OUT_OF_STOCK` kèm `available` trong `details` (BR04), **không** tự cắt. Ghi `cart` | UC05 |
-| PATCH | `/api/cart/items/{book_id}` | 👤 | Sửa số lượng. Vượt tồn kho trả 400 `OUT_OF_STOCK` | UC05 |
-| DELETE | `/api/cart/items/{book_id}` | 👤 | Xóa sách khỏi giỏ | UC05 |
-| POST | `/api/cart/merge` | 👤 | Gộp giỏ của khách vãng lai vào tài khoản sau khi đăng nhập (`items: [{book_id, quantity}]`). Bỏ qua sách bị ẩn hoặc không tồn tại. Số lượng = `max(giỏ server, giỏ khách)`, rồi cắt về tồn kho (sách hết hàng bị bỏ qua). Ghi `cart` cho sách mới được thêm vào giỏ server. Trả về giỏ sau khi gộp | UC05 |
+| POST | `/api/cart/items` | 👤 | Thêm sách (`book_id`, `quantity`). Đã có thì cộng dồn. Sách bị ẩn trả 400 `BOOK_UNAVAILABLE`; tổng số lượng vượt tồn kho trả 400 `OUT_OF_STOCK` kèm `available`, `in_cart` trong `details` (BR04), **không** tự cắt. Ghi `cart` khi sách **mới** vào giỏ (cộng dồn không ghi thêm). Trả về giỏ: 201 nếu sách mới vào giỏ, 200 nếu cộng dồn | UC05 |
+| PATCH | `/api/cart/items/{book_id}` | 👤 | Đặt lại số lượng (`quantity` ≥ 1; muốn bỏ sách thì gọi DELETE). Vượt tồn kho trả 400 `OUT_OF_STOCK`; sách bị ẩn trả 400 `BOOK_UNAVAILABLE`; sách không có trong giỏ trả 404 `NOT_FOUND`. Trả về giỏ | UC05 |
+| DELETE | `/api/cart/items/{book_id}` | 👤 | Xóa sách khỏi giỏ. Trả 204, kể cả khi sách không có trong giỏ | UC05 |
+| POST | `/api/cart/merge` | 👤 | Gộp giỏ của khách vãng lai vào tài khoản sau khi đăng nhập (`items: [{book_id, quantity}]`, tối đa 100 phần tử; một phần tử sai định dạng thì trả 400 cho cả request). Bỏ qua sách bị ẩn hoặc không tồn tại. Số lượng = `max(giỏ server, giỏ khách)`, rồi cắt về tồn kho (sách hết hàng bị bỏ qua, dòng có sẵn trên server giữ nguyên). `book_id` lặp lại trong `items` thì lấy số lượng lớn nhất. Ghi `cart` cho sách mới được thêm vào giỏ server. Trả về giỏ sau khi gộp | UC05 |
+
+**Dữ liệu giỏ hàng** (trả về từ `GET /api/cart` và các API sửa giỏ):
+
+```json
+{
+  "items": [
+    { "book": { ... }, "quantity": 2, "line_total": 172000, "is_available": true, "stock": 24 }
+  ],
+  "subtotal": 172000
+}
+```
+
+- `book` dùng định dạng sách chung (mục 3). Dòng mới thêm đứng trước.
+- Sách bị ẩn vẫn nằm trong giỏ với `is_available = false` để khách thấy và xóa; **không** tính vào `subtotal`.
+- Giỏ không giữ hàng: `quantity` có thể lớn hơn `stock` nếu tồn kho giảm sau khi thêm; frontend cảnh báo, đặt hàng (mục 7) kiểm tra lại.
 
 ## 6. Yêu thích
 
 | Phương thức | Đường dẫn | Quyền | Mô tả | UC |
 |---|---|---|---|---|
-| GET | `/api/wishlist` | 👤 | Danh sách sách yêu thích | UC12 |
-| POST | `/api/wishlist` | 👤 | Thêm sách (`book_id`). Ghi `wishlist`, xóa bộ nhớ đệm gợi ý. Đã có trong danh sách thì bỏ qua và trả 200 (idempotent); thêm mới trả 201. Sách bị ẩn trả 400 `BOOK_UNAVAILABLE` | UC12 |
-| DELETE | `/api/wishlist/{book_id}` | 👤 | Bỏ yêu thích | UC12 |
+| GET | `/api/wishlist` | 👤 | Danh sách sách yêu thích, mới thêm trước, có phân trang, phần tử dùng định dạng sách chung (mục 3). Sách bị ẩn không hiển thị (vẫn giữ trong danh sách, hiện lại khi sách được hiện) | UC12 |
+| POST | `/api/wishlist` | 👤 | Thêm sách (`book_id`). Ghi `wishlist`, xóa bộ nhớ đệm gợi ý. Đã có trong danh sách thì bỏ qua và trả 200 (idempotent); thêm mới trả 201. Body trả về `{ "book": { ... } }`. Sách bị ẩn trả 400 `BOOK_UNAVAILABLE` | UC12 |
+| DELETE | `/api/wishlist/{book_id}` | 👤 | Bỏ yêu thích. Trả 204, kể cả khi sách chưa có trong danh sách | UC12 |
+
+`book_id` không tồn tại (giỏ hàng, yêu thích) trả 400 `VALIDATION_ERROR` ở trường `book_id`.
 
 ## 7. Đặt hàng và đơn hàng
 

@@ -1,14 +1,14 @@
 """API tài khoản (03-api.md mục 2). Logic nằm trong accounts/services.py."""
 
 from rest_framework import status
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from accounts import services
 from accounts.cookies import clear_refresh_cookie, get_refresh_cookie, set_refresh_cookie
-from accounts.permissions import RequireXRequestedWith
+from accounts.permissions import IsCustomer, RequireXRequestedWith
 from accounts.serializers import (
     CategoryBriefSerializer,
     ChangePasswordSerializer,
@@ -115,6 +115,9 @@ class ChangePasswordView(APIView):
 
 
 class PreferredCategoriesView(APIView):
+    # Thể loại quan tâm chỉ dành cho khách hàng (👤)
+    permission_classes = [IsAuthenticated, IsCustomer]
+
     def get(self, request):
         categories = request.user.preferred_categories.order_by("name")
         return Response(CategoryBriefSerializer(categories, many=True).data)

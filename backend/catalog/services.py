@@ -260,14 +260,20 @@ DEFAULT_BOOK_ORDERING = "-created_at"
 BOOK_ORDERINGS = ("-created_at", "price", "-price", "-sold_count", "-avg_rating")
 
 
+def authors_prefetch(prefix: str = "") -> Prefetch:
+    """Prefetch tác giả của sách (giữ thứ tự nhập) cho BookListSerializer.
+
+    prefix dùng khi đi từ bảng khác tới sách, ví dụ "book__" cho giỏ hàng, yêu thích.
+    """
+    return Prefetch(
+        f"{prefix}bookauthor_set",
+        queryset=BookAuthor.objects.select_related("author").order_by("id"),
+    )
+
+
 def book_list_queryset():
     """Sách đang hiển thị, kèm tác giả (theo thứ tự nhập) để tránh truy vấn N+1."""
-    return Book.objects.filter(is_active=True).prefetch_related(
-        Prefetch(
-            "bookauthor_set",
-            queryset=BookAuthor.objects.select_related("author").order_by("id"),
-        )
-    )
+    return Book.objects.filter(is_active=True).prefetch_related(authors_prefetch())
 
 
 def book_detail_queryset():

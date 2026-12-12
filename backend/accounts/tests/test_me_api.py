@@ -209,3 +209,28 @@ def test_other_users_not_affected(auth_client, user):
     UserPreferredCategoryFactory(user=other)
     auth_client.put("/api/me/preferred-categories", {"category_ids": []})
     assert User.objects.get(pk=other.pk).preferred_categories.count() == 1
+
+
+# ===== Quyền theo vai trò (03-api.md mục 1.3) =====
+
+
+def test_admin_can_use_me(client):
+    from accounts.factories import AdminFactory
+
+    admin = AdminFactory()
+    client.force_authenticate(admin)
+
+    assert client.get("/api/me").status_code == 200
+    assert client.patch("/api/me", {"full_name": "Quản trị"}).status_code == 200
+
+
+@pytest.mark.parametrize("method", ["get", "put"])
+def test_admin_forbidden_on_preferred_categories(client, method):
+    from accounts.factories import AdminFactory
+
+    client.force_authenticate(AdminFactory())
+
+    response = getattr(client, method)("/api/me/preferred-categories", {"category_ids": []})
+
+    assert response.status_code == 403
+    assert error_code(response) == "PERMISSION_DENIED"
