@@ -26,8 +26,9 @@ Tài liệu thiết kế là nguồn chính xác nhất. Nếu code và tài li�
 3. **Chỉ làm đúng bước đó**, không làm trước bước sau.
 4. Viết test theo tiêu chí hoàn thành; chạy toàn bộ test và đảm bảo đạt.
 5. Đánh dấu `[x]` vào bước trong `docs/05-ke-hoach.md`.
-6. Commit với nội dung dạng `B05: API danh mục sách`.
-7. Báo lại ngắn gọn: đã làm gì, file nào thay đổi, cách kiểm tra.
+6. Ghi nhật ký vào `docs/nhat-ky/<mã bước>.md` (ví dụ `docs/nhat-ky/B02.md`), gồm các mục: **Mục tiêu**; **Đã làm**; **File thay đổi**; **Quyết định và thay đổi so với kế hoạch** (kèm lý do); **Kiểm tra** (lệnh đã chạy, kết quả, số test đạt); **Vấn đề còn lại cho các bước sau**.
+7. Commit (nhật ký nằm cùng commit với code của bước) với nội dung dạng `B05: API danh mục sách`.
+8. Báo lại ngắn gọn: đã làm gì, file nào thay đổi, cách kiểm tra.
 
 - Tài liệu chưa rõ hoặc mâu thuẫn → **dừng lại hỏi**, không tự suy đoán.
 - Cần đổi thiết kế → hỏi trước, sau đó cập nhật file tài liệu tương ứng trong `docs/`.
@@ -55,6 +56,7 @@ bookstore/
 ├── docker-compose.prod.yml     # môi trường chạy thật (B23)
 ├── .env.example
 ├── docs/                       # tài liệu thiết kế
+│   └── nhat-ky/                # nhật ký từng bước (B01.md, B02.md, ...)
 ├── data/
 │   └── books.csv               # dữ liệu sách thật
 ├── backend/
