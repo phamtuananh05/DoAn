@@ -1,5 +1,6 @@
 """Cấu hình Django. Mọi giá trị bí mật đọc từ biến môi trường (xem .env.example)."""
 
+from datetime import timedelta
 from pathlib import Path
 
 import environ
@@ -16,6 +17,19 @@ INSTALLED_APPS = [
     "django.contrib.contenttypes",
     "django.contrib.auth",
     "django.contrib.staticfiles",
+    "django.contrib.postgres",
+    "rest_framework",
+    "rest_framework_simplejwt",
+    # rest_framework_simplejwt.token_blacklist được bật ở B03 cùng AUTH_USER_MODEL
+    "accounts",
+    "catalog",
+    "shopping",
+    "orders",
+    "reviews",
+    "interactions",
+    "search",
+    "recommendations",
+    "stats",
 ]
 
 MIDDLEWARE = [
@@ -69,3 +83,99 @@ REDIS_URL = env("REDIS_URL", default="redis://redis:6379/0")
 CELERY_BROKER_URL = env("CELERY_BROKER_URL", default="redis://redis:6379/1")
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_TASK_TRACK_STARTED = True
+
+# ===== Django REST Framework (03-api.md mục 1) =====
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+    ],
+    # Mặc định yêu cầu đăng nhập; API công khai khai báo AllowAny
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "DEFAULT_PARSER_CLASSES": [
+        "rest_framework.parsers.JSONParser",
+        "rest_framework.parsers.MultiPartParser",
+    ],
+    "DEFAULT_PAGINATION_CLASS": "config.pagination.StandardPagination",
+    "PAGE_SIZE": 20,
+    "EXCEPTION_HANDLER": "config.exceptions.api_exception_handler",
+    "COERCE_DECIMAL_TO_STRING": False,
+    "TEST_REQUEST_DEFAULT_FORMAT": "json",
+}
+
+# ===== SimpleJWT (03-api.md mục 1.2) =====
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=30),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
+    "UPDATE_LAST_LOGIN": False,
+    "AUTH_HEADER_TYPES": ("Bearer",),
+}
+
+# Cookie chứa refresh token: luôn HttpOnly, chỉ gửi kèm các request /api/auth/*
+REFRESH_COOKIE = {
+    "NAME": "refresh_token",
+    "PATH": "/api/auth/",
+    "SAMESITE": "Strict",
+    "MAX_AGE": int(SIMPLE_JWT["REFRESH_TOKEN_LIFETIME"].total_seconds()),
+    "SECURE": env.bool("REFRESH_COOKIE_SECURE", default=False),
+}
+
+# ===== Nghiệp vụ =====
+# Phí vận chuyển (VNĐ), chép vào đơn hàng khi đặt (02-database.md mục 2)
+SHIPPING_FEE = 30000
+
+# ===== Gợi ý (04-goi-y.md mục 12) =====
+RECOMMENDER = {
+    # Điểm quy đổi hành vi (mục 2.1); rating dùng số sao
+    "INTERACTION_SCORES": {
+        "view": 1,
+        "view_repeat": 2,
+        "wishlist": 3,
+        "cart": 3,
+        "purchase": 5,
+    },
+    "VIEW_REPEAT_THRESHOLD": 3,
+    # Content-based
+    "CB_PROFILE_RECENT_BOOKS": 30,
+    "CB_PREFERRED_CATEGORY_WEIGHT": 3,
+    "SIMILAR_BOOKS_STORED": 50,
+    # Collaborative (SVD)
+    "SVD_PARAMS": {"n_factors": 50, "n_epochs": 20, "lr_all": 0.005, "reg_all": 0.02},
+    "SVD_MIN_USERS": 50,
+    "SVD_MIN_PAIRS": 1000,
+    "CF_MIN_USER_BOOKS": 5,
+    "CF_MIN_BOOK_USERS": 5,
+    # Hybrid: alpha theo số sách đã tương tác n (n < 5 / 5 ≤ n < 20 / n ≥ 20)
+    "HYBRID_ALPHA": {"low": 1.0, "mid": 0.7, "high": 0.4},
+    "HYBRID_THRESHOLDS": (5, 20),
+    "CANDIDATES_PER_METHOD": 100,
+    "MAX_BOOKS_PER_AUTHOR": 3,
+    "BAYESIAN_C": 5,
+    # Tìm kiếm
+    "SEARCH_MIN_RELEVANCE": 0.05,
+    "SEARCH_FALLBACK_RELEVANCE": 0.02,
+    "SEARCH_PERSONALIZATION_WEIGHT": 0.1,
+    "FUZZY_THRESHOLD": 80,
+    # Huấn luyện
+    "DAILY_TRAINING_TIME": "02:00",
+    "TFIDF_DEBOUNCE_SECONDS": 300,
+    "TRAINING_STALE_MINUTES": 30,
+}
+
+# ===== Ghi log ra console (docker compose logs) =====
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "default": {"format": "%(asctime)s %(levelname)s %(name)s: %(message)s"},
+    },
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "formatter": "default"},
+    },
+    "root": {"handlers": ["console"], "level": "INFO"},
+    "loggers": {
+        "django": {"handlers": ["console"], "level": "INFO", "propagate": False},
+    },
+}

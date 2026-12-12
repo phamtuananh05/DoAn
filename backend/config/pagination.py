@@ -1,0 +1,9 @@
+"""Phân trang chung (03-api.md mục 1.4): ?page=1&page_size=20, tối đa 100."""
+
+from rest_framework.pagination import PageNumberPagination
+
+
+class StandardPagination(PageNumberPagination):
+    page_size = 20
+    page_size_query_param = "page_size"
+    max_page_size = 100

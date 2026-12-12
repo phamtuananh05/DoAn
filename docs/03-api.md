@@ -25,7 +25,7 @@
 - **Chống CSRF:** ngoài `SameSite=Strict`, các API `/api/auth/refresh` và `/api/auth/logout` bắt buộc có header `X-Requested-With: XMLHttpRequest`, thiếu thì trả 403.
 - **Phía frontend (Axios Interceptor):**
   - Request: tự gắn header `Authorization` từ access token trong bộ nhớ; gửi kèm cookie (`withCredentials: true`).
-  - Response: khi nhận 401 do access token hết hạn, tự gọi `POST /api/auth/refresh`, cập nhật access token mới rồi gửi lại request ban đầu.
+  - Response: **chỉ** khi nhận 401 có `code = TOKEN_INVALID` (access token hết hạn hoặc không hợp lệ) mới tự gọi `POST /api/auth/refresh`, cập nhật access token mới rồi gửi lại request ban đầu. 401 `NOT_AUTHENTICATED` (không gửi token) không gọi refresh. Không tự refresh khi chính request `/api/auth/refresh` bị lỗi.
   - Nếu nhiều request cùng nhận 401, chỉ gọi refresh **một lần**; các request còn lại chờ và gửi lại sau khi có token mới.
   - Nếu refresh thất bại (refresh token hết hạn hoặc bị vô hiệu hóa): xóa access token trong bộ nhớ, chuyển về trang đăng nhập.
   - **Khi tải lại trang** (access token trong bộ nhớ bị mất): ứng dụng gọi `POST /api/auth/refresh` một lần lúc khởi động để khôi phục phiên đăng nhập. Thất bại thì coi là khách vãng lai.
@@ -66,17 +66,21 @@ Trả về mã HTTP phù hợp, kèm nội dung:
 | 401 | Chưa đăng nhập hoặc token hết hạn |
 | 403 | Không có quyền, hoặc tài khoản bị khóa |
 | 404 | Không tìm thấy |
+| 405 | Phương thức HTTP không được hỗ trợ |
 | 409 | Xung đột, ví dụ đang có lần huấn luyện chạy |
+| 415 | Định dạng dữ liệu gửi lên không được hỗ trợ |
+| 500 | Lỗi không lường trước; chỉ trả thông báo chung, chi tiết ghi vào log |
 
 **Danh sách mã lỗi (`code`):**
 
 | `code` | HTTP | Khi nào |
 |---|---|---|
-| `VALIDATION_ERROR` | 400 | Dữ liệu không hợp lệ; `details` chứa lỗi theo từng trường |
+| `VALIDATION_ERROR` | 400 | Dữ liệu không hợp lệ hoặc JSON sai cú pháp; `details` chứa lỗi theo từng trường (lỗi không gắn trường nằm trong `non_field_errors`) |
 | `EMAIL_EXISTS` | 400 | Đăng ký bằng email đã tồn tại (BR01) |
 | `INVALID_CREDENTIALS` | 401 | Sai email hoặc mật khẩu |
 | `WRONG_PASSWORD` | 400 | Đổi mật khẩu nhưng `old_password` sai |
-| `NOT_AUTHENTICATED` | 401 | Chưa đăng nhập, token hết hạn hoặc không hợp lệ |
+| `NOT_AUTHENTICATED` | 401 | Chưa đăng nhập (không gửi token) |
+| `TOKEN_INVALID` | 401 | Token hết hạn hoặc không hợp lệ; frontend gọi refresh khi gặp mã này |
 | `ACCOUNT_LOCKED` | 403 | Tài khoản bị khóa (BR02) |
 | `PERMISSION_DENIED` | 403 | Không có quyền (ví dụ khách hàng gọi API quản trị) |
 | `CSRF_HEADER_MISSING` | 403 | Thiếu header `X-Requested-With` ở `/api/auth/refresh`, `/api/auth/logout` |
@@ -92,6 +96,9 @@ Trả về mã HTTP phù hợp, kèm nội dung:
 | `CANNOT_LOCK_SELF` | 400 | Quản trị viên tự khóa chính mình |
 | `INVALID_FILE` | 400 | Ảnh bìa sai định dạng hoặc quá 2 MB |
 | `TRAINING_RUNNING` | 409 | Đang có lần huấn luyện cùng loại |
+| `METHOD_NOT_ALLOWED` | 405 | Gọi API bằng phương thức không được hỗ trợ |
+| `UNSUPPORTED_MEDIA_TYPE` | 415 | `Content-Type` không được hỗ trợ (chỉ nhận JSON, `multipart/form-data`) |
+| `INTERNAL_ERROR` | 500 | Lỗi không lường trước; `details` rỗng |
 
 Thêm mã mới khi cần thì cập nhật bảng này.
 

@@ -60,12 +60,13 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - `db` mở cổng 5432 ra máy host (xem dữ liệu bằng DBeaver).
   - *Tiêu chí:* `docker compose up` chạy được cả 6 service; mở trang frontend, gọi `/api/health` qua proxy trả `{"status": "ok"}`.
 
-- [ ] **B02. Cấu hình nền tảng backend**
+- [x] **B02. Cấu hình nền tảng backend**
   - Tạo các Django app: `accounts`, `catalog`, `shopping` (giỏ hàng, yêu thích), `orders`, `reviews`, `interactions`, `search`, `recommendations`, `stats`.
   - Cấu hình DRF, phân trang, định dạng lỗi chung và danh sách mã lỗi (`03-api.md` mục 1.5).
   - Router DRF dùng `trailing_slash=False` cho khớp `APPEND_SLASH = False` (đã đặt ở B01); đường dẫn API không có `/` cuối.
   - `TIME_ZONE = "Asia/Ho_Chi_Minh"`, `USE_TZ = True`.
-  - Cấu hình SimpleJWT: access 30 phút, refresh 7 ngày, xoay vòng và blacklist; refresh token đặt trong cookie `httpOnly` theo `03-api.md` mục 1.2; kiểm tra header `X-Requested-With` cho `/api/auth/refresh` và `/api/auth/logout`.
+  - Cấu hình SimpleJWT: access 30 phút, refresh 7 ngày, xoay vòng và blacklist; refresh token đặt trong cookie `httpOnly` theo `03-api.md` mục 1.2; kiểm tra header `X-Requested-With` cho `/api/auth/refresh` và `/api/auth/logout`. App `token_blacklist` chưa bật ở bước này (bật ở B03 cùng `AUTH_USER_MODEL`).
+  - **Không** chạy `migrate` trên DB phát triển ở bước này (tránh tạo bảng `auth_user` mặc định); test dùng DB kiểm thử của pytest.
   - Bật extension `unaccent` của PostgreSQL bằng migration.
   - Khai báo `settings.SHIPPING_FEE = 30000` và `settings.RECOMMENDER` (`04-goi-y.md` mục 12).
   - Cấu hình `pytest`, `pytest-django`.
@@ -76,6 +77,8 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
 
 - [ ] **B03. Models và dữ liệu ban đầu**
   - Tạo toàn bộ models theo `02-database.md`, đúng ràng buộc, chỉ mục và bảng `on_delete` (mục 6). `User` kế thừa `AbstractBaseUser`, đăng nhập bằng email, có `is_simulated`. `orders.shipping_fee` không có giá trị mặc định.
+  - Đặt `AUTH_USER_MODEL = "accounts.User"` và thêm `rest_framework_simplejwt.token_blacklist` vào `INSTALLED_APPS` **trước** lần `migrate` đầu tiên (DB phát triển chưa được migrate ở B01–B02).
+  - Tiền trả về API dạng **số nguyên** (`86000`, không phải `86000.0` hay `"86000"`): tạo một serializer field dùng chung cho mọi trường tiền (`price`, `unit_price`, `shipping_fee`, `subtotal`, `total`…), dùng từ B04 trở đi.
   - File mẫu `data/books.sample.csv` (khoảng 20 sách, đúng định dạng dưới đây) để chạy thử lệnh nhập. File `data/books.csv` thật do người dùng bổ sung trước B03.
   - Lệnh `python manage.py import_books data/books.csv`: nhập sách, tự tạo tác giả, thể loại, nhà xuất bản nếu chưa có; tạo `slug`. Chạy lại nhiều lần không tạo sách trùng (nhận diện theo `title` + tác giả đầu tiên, nếu đã có thì cập nhật).
   - **Định dạng `data/books.csv`** (UTF-8, có dòng tiêu đề, phân cách bằng dấu phẩy):
@@ -145,7 +148,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
 
 - [ ] **B10. Nền tảng frontend**
   - Router, layout chung, phân tách khu vực khách hàng và quản trị (`/admin/*` chỉ cho `role = admin`).
-  - Axios Interceptor theo `03-api.md` mục 1.2: access token trong bộ nhớ, `withCredentials`, header `X-Requested-With`, tự refresh **một lần** khi nhiều request cùng 401, refresh lỗi thì về trang đăng nhập.
+  - Axios Interceptor theo `03-api.md` mục 1.2: access token trong bộ nhớ, `withCredentials`, header `X-Requested-With`, tự refresh **một lần** khi nhiều request cùng nhận 401 `TOKEN_INVALID` (chỉ mã này mới gọi refresh), refresh lỗi thì về trang đăng nhập.
   - Khôi phục phiên khi tải lại trang bằng cách gọi refresh lúc khởi động.
   - `localStorage` chỉ dùng cho giỏ hàng, thể loại quan tâm, lịch sử tìm kiếm của khách vãng lai.
   - Gộp giỏ hàng sau khi đăng nhập.
