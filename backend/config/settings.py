@@ -157,6 +157,8 @@ RECOMMENDER = {
         "purchase": 5,
     },
     "VIEW_REPEAT_THRESHOLD": 3,
+    # Không ghi thêm lượt xem cùng (người dùng, sách) trong khoảng này (chống đếm trùng)
+    "VIEW_DEDUP_MINUTES": 30,
     # Content-based
     "CB_PROFILE_RECENT_BOOKS": 30,
     "CB_PREFERRED_CATEGORY_WEIGHT": 3,

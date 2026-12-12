@@ -112,7 +112,7 @@ Thêm mã mới khi cần thì cập nhật bảng này.
 
 | Hành vi | Ghi khi |
 |---|---|
-| `view` | Khách hàng gọi API chi tiết sách |
+| `view` | Khách hàng gọi API chi tiết sách. Không ghi thêm nếu cùng (người dùng, sách) đã có dòng `view` trong `VIEW_DEDUP_MINUTES` phút gần nhất (`04-goi-y.md` mục 2.1) |
 | `wishlist` | Thêm vào yêu thích (lần thêm lặp lại không ghi) |
 | `cart` | Thêm vào giỏ hàng; gộp giỏ (chỉ với sách **mới** được thêm vào giỏ trên server) |
 | `purchase` | **Đặt hàng thành công** (mỗi sách trong đơn một dòng) |
@@ -160,12 +160,14 @@ Lỗi kiểm tra trả 400 `VALIDATION_ERROR`, `details` dạng `{ "<tên trư�
 
 | Phương thức | Đường dẫn | Quyền | Mô tả | UC |
 |---|---|---|---|---|
-| GET | `/api/categories` | 🌐 | Danh sách thể loại (dùng cho bước chọn thể loại quan tâm và bộ lọc) | UC01, UC02 |
-| GET | `/api/authors` | 🌐 | Danh sách tác giả, hỗ trợ `?search=` | UC02 |
-| GET | `/api/publishers` | 🌐 | Danh sách nhà xuất bản | UC02 |
-| GET | `/api/books` | 🌐 | Danh sách sách đang hiển thị (`is_active = TRUE`) | UC02 |
-| GET | `/api/books/{slug}` | 🌐 | Chi tiết sách. Khách hàng: ghi `view`, trả thêm `is_in_wishlist`, `can_review`, `my_review` | UC04 |
-| GET | `/api/books/{slug}/reviews` | 🌐 | Đánh giá đang hiển thị của sách, mới nhất trước | UC04 |
+| GET | `/api/categories` | 🌐 | Danh sách thể loại (dùng cho bước chọn thể loại quan tâm và bộ lọc). Trả **mảng đầy đủ**, không phân trang: `[{id, name, slug}]` | UC01, UC02 |
+| GET | `/api/authors` | 🌐 | Danh sách tác giả `{id, name}`, **có phân trang** (mục 1.4), hỗ trợ `?search=` (không phân biệt dấu, hoa thường) | UC02 |
+| GET | `/api/publishers` | 🌐 | Danh sách nhà xuất bản. Trả **mảng đầy đủ**, không phân trang: `[{id, name}]` | UC02 |
+| GET | `/api/books` | 🌐 | Danh sách sách đang hiển thị (`is_active = TRUE`), có phân trang | UC02 |
+| GET | `/api/books/{slug}` | 🌐 | Chi tiết sách. Sách bị ẩn hoặc không tồn tại trả 404 `NOT_FOUND`. Khách hàng: ghi `view` (mục 1.6) | UC04 |
+| GET | `/api/books/{slug}/reviews` | 🌐 | Đánh giá đang hiển thị của sách, mới nhất trước, có phân trang. Mỗi đánh giá: `id`, `user_name` (họ tên, không trả email), `rating`, `comment`, `created_at`, `updated_at`. Sách bị ẩn trả 404 | UC04 |
+
+Thể loại, tác giả, nhà xuất bản sắp xếp theo tên đã bỏ dấu.
 
 **Tham số lọc của `GET /api/books`:**
 
@@ -177,8 +179,10 @@ Lỗi kiểm tra trả 400 `VALIDATION_ERROR`, `details` dạng `{ "<tên trư�
 | `min_price`, `max_price` | `50000`, `200000` | Khoảng giá |
 | `in_stock` | `true` | Chỉ sách còn hàng |
 | `q` | `dac nhan tam` | Tìm đơn giản: lọc bằng `unaccent` + `ILIKE` trên tên sách và tên tác giả. Dùng từ B05 đến khi có `/api/search` (B18) |
-| `ids` | `5,9,14` | Lấy nhiều sách theo id (dùng cho giỏ hàng của khách vãng lai). **Không** trả sách bị ẩn; frontend tự xóa các sách không còn được trả về khỏi giỏ trên trình duyệt |
-| `ordering` | `-created_at`, `price`, `-price`, `-sold_count`, `-avg_rating` | Sắp xếp |
+| `ids` | `5,9,14` | Lấy nhiều sách theo id (dùng cho giỏ hàng của khách vãng lai), tối đa **100 id**. **Không** trả sách bị ẩn; frontend tự xóa các sách không còn được trả về khỏi giỏ trên trình duyệt. Kết quả vẫn phân trang: frontend gửi kèm `page_size=100` |
+| `ordering` | `-created_at`, `price`, `-price`, `-sold_count`, `-avg_rating` | Sắp xếp. Mặc định `-created_at`; giá trị bằng nhau thì sách mới thêm (id lớn hơn) đứng trước |
+
+Tham số sai (giá không phải số nguyên không âm, `author`/`publisher` không phải số nguyên dương, `in_stock` khác `true`/`false`, `ordering` ngoài danh sách, `ids` sai định dạng hoặc quá 100 id) trả 400 `VALIDATION_ERROR`, `details` theo tên tham số. `category` không tồn tại thì trả danh sách rỗng.
 
 **Dữ liệu một sách trong danh sách** (dùng chung cho mọi danh sách sách, kể cả gợi ý):
 
@@ -190,6 +194,29 @@ Lỗi kiểm tra trả 400 `VALIDATION_ERROR`, `details` dạng `{ "<tên trư�
   "price": 86000, "stock": 24, "avg_rating": 4.7, "rating_count": 35, "sold_count": 120
 }
 ```
+
+`price` là số nguyên VNĐ; `avg_rating` là số (không phải chuỗi); `cover_image` là `null` khi sách chưa có ảnh bìa; `authors` giữ thứ tự tác giả như khi nhập.
+
+**Chi tiết sách** (`GET /api/books/{slug}`) gồm mọi trường ở trên, thêm:
+
+```json
+{
+  "description": "...",
+  "publisher": { "id": 3, "name": "NXB Tổng hợp TP.HCM" },
+  "categories": [{ "id": 1, "name": "Kỹ năng sống", "slug": "ky-nang-song" }],
+  "publish_year": 2020, "pages": 320,
+  "is_in_wishlist": false,
+  "can_review": false,
+  "my_review": {
+    "id": 7, "rating": 4, "comment": "...", "is_visible": false,
+    "created_at": "...", "updated_at": "..."
+  }
+}
+```
+
+- Ba trường `is_in_wishlist`, `can_review`, `my_review` **luôn có**. Khách vãng lai nhận `false`, `false`, `null`.
+- `can_review = true` khi người dùng đã có đơn `completed` chứa sách này và chưa đánh giá (BR11).
+- `my_review` là đánh giá của chính người dùng với sách này, `null` nếu chưa đánh giá. **Trả cả khi đánh giá bị quản trị viên ẩn**, kèm `is_visible = false`, để khách hàng biết đánh giá của mình đang bị ẩn (vẫn sửa được qua `PATCH /api/reviews/{id}`).
 
 ## 4. Tìm kiếm
 

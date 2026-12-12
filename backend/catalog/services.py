@@ -1,4 +1,4 @@
-"""Nghiệp vụ danh mục sách: nhập sách từ file CSV (05-ke-hoach.md B03)."""
+"""Nghiệp vụ danh mục sách: nhập sách từ file CSV (B03), truy vấn sách cho API (B05)."""
 
 import csv
 import shutil
@@ -7,8 +7,14 @@ from pathlib import Path
 
 from django.conf import settings
 from django.db import DatabaseError, transaction
+from django.db.models import Exists, OuterRef, Prefetch, Q
+from django.shortcuts import get_object_or_404
 
-from .models import Author, Book, Category, Publisher
+from orders.models import Order, OrderItem
+from reviews.models import Review
+from shopping.models import Wishlist
+
+from .models import Author, Book, BookAuthor, BookCategory, Category, Publisher
 from .utils import make_slug
 
 REQUIRED_COLUMNS = ("title", "authors", "categories", "publisher", "price", "stock", "description")
@@ -246,3 +252,111 @@ def _import_row(row, line, covers_dir, result):
         result.created += 1
     else:
         result.updated += 1
+
+
+# ===== Truy vấn sách cho API danh mục (03-api.md mục 3) =====
+
+DEFAULT_BOOK_ORDERING = "-created_at"
+BOOK_ORDERINGS = ("-created_at", "price", "-price", "-sold_count", "-avg_rating")
+
+
+def book_list_queryset():
+    """Sách đang hiển thị, kèm tác giả (theo thứ tự nhập) để tránh truy vấn N+1."""
+    return Book.objects.filter(is_active=True).prefetch_related(
+        Prefetch(
+            "bookauthor_set",
+            queryset=BookAuthor.objects.select_related("author").order_by("id"),
+        )
+    )
+
+
+def book_detail_queryset():
+    return (
+        book_list_queryset()
+        .select_related("publisher")
+        .prefetch_related(
+            Prefetch(
+                "bookcategory_set",
+                queryset=BookCategory.objects.select_related("category").order_by("category__name"),
+            )
+        )
+    )
+
+
+def filter_books(params: dict):
+    """Lọc, sắp xếp danh sách sách theo tham số đã kiểm tra (BookQuerySerializer).
+
+    Sách bị ẩn không bao giờ được trả về, kể cả khi lấy theo `ids`.
+    Lọc qua bảng nối dùng Exists để không sinh dòng trùng (không cần distinct).
+    """
+    qs = book_list_queryset()
+
+    if params.get("category"):
+        qs = qs.filter(
+            Exists(
+                BookCategory.objects.filter(book=OuterRef("pk"), category__slug=params["category"])
+            )
+        )
+    if params.get("author") is not None:
+        qs = qs.filter(
+            Exists(BookAuthor.objects.filter(book=OuterRef("pk"), author_id=params["author"]))
+        )
+    if params.get("publisher") is not None:
+        qs = qs.filter(publisher_id=params["publisher"])
+    if params.get("min_price") is not None:
+        qs = qs.filter(price__gte=params["min_price"])
+    if params.get("max_price") is not None:
+        qs = qs.filter(price__lte=params["max_price"])
+    if params.get("in_stock"):
+        qs = qs.filter(stock__gt=0)
+    if params.get("ids"):
+        qs = qs.filter(id__in=params["ids"])
+    if params.get("q"):
+        # Tìm đơn giản: unaccent + ILIKE trên tên sách và tên tác giả (dùng tới khi có B18).
+        # Lookup unaccent bỏ dấu cả hai vế; icontains tự thoát ký tự %, _
+        keyword = params["q"]
+        qs = qs.filter(
+            Q(title__unaccent__icontains=keyword)
+            | Exists(
+                BookAuthor.objects.filter(
+                    book=OuterRef("pk"), author__name__unaccent__icontains=keyword
+                )
+            )
+        )
+
+    ordering = params.get("ordering") or DEFAULT_BOOK_ORDERING
+    # id làm khóa phụ để phân trang ổn định khi giá trị sắp xếp bằng nhau
+    return qs.order_by(ordering, "-id")
+
+
+def get_active_book_or_404(slug: str, queryset=None) -> Book:
+    """Sách bị ẩn coi như không tồn tại ở phía khách hàng (trả 404)."""
+    base = queryset if queryset is not None else Book.objects.filter(is_active=True)
+    return get_object_or_404(base, slug=slug, is_active=True)
+
+
+def personal_book_info(user, book: Book) -> dict:
+    """Các trường cá nhân của chi tiết sách; khách vãng lai nhận false/false/null."""
+    if user is None or not user.is_authenticated:
+        return {"is_in_wishlist": False, "can_review": False, "my_review": None}
+
+    # Trả cả đánh giá đã bị quản trị viên ẩn, để khách hàng biết đánh giá đang bị ẩn
+    my_review = Review.objects.filter(user=user, book=book).first()
+    has_completed_order = OrderItem.objects.filter(
+        order__user=user, order__status=Order.Status.COMPLETED, book=book
+    ).exists()
+    return {
+        "is_in_wishlist": Wishlist.objects.filter(user=user, book=book).exists(),
+        # BR11: đã có đơn completed chứa sách và chưa đánh giá
+        "can_review": has_completed_order and my_review is None,
+        "my_review": my_review,
+    }
+
+
+def visible_reviews(book: Book):
+    """Đánh giá đang hiển thị của sách, mới nhất trước."""
+    return (
+        Review.objects.filter(book=book, is_visible=True)
+        .select_related("user")
+        .order_by("-created_at", "-id")
+    )

@@ -108,7 +108,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - *Tài liệu:* `03-api.md` mục 1.2, 1.5, 1.7, 2; `01-yeu-cau.md` BR01, BR02, BR13.
   - *Tiêu chí:* test đăng nhập đặt cookie `httpOnly` và **không** trả refresh token trong body; refresh xoay vòng token và token cũ bị từ chối; thiếu `X-Requested-With` trả 403; tài khoản bị khóa trả 403 `ACCOUNT_LOCKED` (cả khi đăng nhập, gọi API bằng access token còn hạn và refresh); email trùng (không phân biệt hoa thường) trả 400; đổi mật khẩu vô hiệu hóa refresh token khác nhưng giữ phiên hiện tại.
 
-- [ ] **B05. API danh mục sách**
+- [x] **B05. API danh mục sách**
   - Thể loại, tác giả, nhà xuất bản, danh sách sách (đủ bộ lọc, sắp xếp, `ids`, tìm đơn giản `q`), chi tiết sách, đánh giá của sách.
   - Chi tiết sách ghi `view` khi khách hàng đã đăng nhập (không ghi với quản trị viên).
   - *Tài liệu:* `03-api.md` mục 3, 1.6.

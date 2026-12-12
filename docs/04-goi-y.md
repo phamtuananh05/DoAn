@@ -31,7 +31,8 @@ Mỗi hành vi trong `user_interactions` được quy đổi thành điểm quan
 | `purchase` | 5 |
 | `rating` | Bằng số sao hiện tại (1–5) |
 
-- Số lượt xem đếm trên **toàn bộ thời gian**.
+- Số lượt xem đếm trên **toàn bộ thời gian** (số dòng `view` của cặp người dùng – sách).
+- **Chống đếm trùng:** không ghi thêm dòng `view` nếu cùng (người dùng, sách) đã có dòng `view` trong `VIEW_DEDUP_MINUTES` phút gần nhất (mặc định 30). Do đó *"xem từ 3 lần"* nghĩa là **3 lần xem cách nhau ít nhất 30 phút**. Lý do: React StrictMode gọi API hai lần ở môi trường phát triển, và tải lại trang không nên làm tăng mức quan tâm. Cách làm: `cache.add("view-dedup:{user_id}:{book_id}", timeout = VIEW_DEDUP_MINUTES phút)` làm cổng chặn nguyên tử trên Redis (chặn hai request gần như đồng thời), sau đó vẫn kiểm tra DB (phòng khi Redis mất dữ liệu). Các hành vi `wishlist`, `cart`, `purchase`, `rating` không áp dụng quy tắc này.
 - Mỗi cặp (người dùng, sách) có tối đa một dòng `rating`; sửa đánh giá thì cập nhật dòng đó. Đánh giá bị quản trị viên ẩn vẫn giữ dòng `rating` (chỉ không hiển thị và không tính vào `avg_rating`).
 - Không ghi và không dùng hành vi của tài khoản quản trị.
 
@@ -265,6 +266,7 @@ Toàn bộ tham số khai báo tập trung trong `settings.RECOMMENDER`:
 | Tham số | Giá trị khởi đầu |
 |---|---|
 | Điểm quy đổi hành vi | Mục 2.1 |
+| Khoảng thời gian chống đếm trùng lượt xem (`VIEW_DEDUP_MINUTES`) | 30 phút (mục 2.1) |
 | Số sách gần nhất cho hồ sơ CB | 30 |
 | Trọng số vector thể loại quan tâm trong hồ sơ CB | 3 |
 | Số sách tương tự lưu sẵn mỗi sách | 50 |
