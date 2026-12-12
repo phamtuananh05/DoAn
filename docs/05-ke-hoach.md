@@ -51,17 +51,19 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
 
 ### Giai đoạn 0. Khởi tạo
 
-- [ ] **B01. Khởi tạo dự án và Docker Compose (môi trường phát triển)**
+- [x] **B01. Khởi tạo dự án và Docker Compose (môi trường phát triển)**
   - Tạo `backend/` (Django) và `frontend/` (React + Vite + TypeScript + Tailwind CSS).
   - `docker-compose.yml` gồm 6 service: `backend` (`runserver`), `frontend` (Vite dev server), `db` (PostgreSQL), `redis`, `celery_worker`, `celery_beat`. Mã nguồn gắn bằng volume để tự nạp lại khi sửa.
   - Cấu hình `proxy` của Vite: `/api` và `/media` chuyển sang `backend`.
   - Volume cho dữ liệu PostgreSQL, `media/`, `artifacts/`.
-  - File `.env.example` chứa mọi biến môi trường (kể cả `SIMULATED_USER_PASSWORD`, thông tin tài khoản quản trị cho `create_admin`); `.gitignore`.
+  - File `.env.example` chứa mọi biến môi trường (kể cả `SIMULATED_USER_PASSWORD`, thông tin tài khoản quản trị cho `create_admin`); `.gitignore`; `.gitattributes` cố định kết thúc dòng LF.
+  - `db` mở cổng 5432 ra máy host (xem dữ liệu bằng DBeaver).
   - *Tiêu chí:* `docker compose up` chạy được cả 6 service; mở trang frontend, gọi `/api/health` qua proxy trả `{"status": "ok"}`.
 
 - [ ] **B02. Cấu hình nền tảng backend**
   - Tạo các Django app: `accounts`, `catalog`, `shopping` (giỏ hàng, yêu thích), `orders`, `reviews`, `interactions`, `search`, `recommendations`, `stats`.
   - Cấu hình DRF, phân trang, định dạng lỗi chung và danh sách mã lỗi (`03-api.md` mục 1.5).
+  - Router DRF dùng `trailing_slash=False` cho khớp `APPEND_SLASH = False` (đã đặt ở B01); đường dẫn API không có `/` cuối.
   - `TIME_ZONE = "Asia/Ho_Chi_Minh"`, `USE_TZ = True`.
   - Cấu hình SimpleJWT: access 30 phút, refresh 7 ngày, xoay vòng và blacklist; refresh token đặt trong cookie `httpOnly` theo `03-api.md` mục 1.2; kiểm tra header `X-Requested-With` cho `/api/auth/refresh` và `/api/auth/logout`.
   - Bật extension `unaccent` của PostgreSQL bằng migration.

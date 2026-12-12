@@ -1,0 +1,66 @@
+# Môi trường phát triển (B01 – B22)
+x-backend-common: &backend-common
+  build: ./backend
+  env_file: .env
+  volumes:
+    - ./backend:/app
+    - media:/app/media
+    - artifacts:/app/artifacts
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  db:
+    image: postgres:16-alpine
+    env_file: .env
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432" # mở ra máy host để xem dữ liệu bằng DBeaver
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    <<: *backend-common
+    command: python manage.py runserver 0.0.0.0:8000
+    ports:
+      - "8000:8000"
+
+  celery_worker:
+    <<: *backend-common
+    command: celery -A config worker -l info
+
+  celery_beat:
+    <<: *backend-common
+    command: celery -A config beat -l info -s /tmp/celerybeat-schedule
+
+  frontend:
+    build: ./frontend
+    command: npm run dev -- --host 0.0.0.0
+    volumes:
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
+  media:
+  artifacts:
+  frontend_node_modules:

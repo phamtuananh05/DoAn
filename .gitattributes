@@ -1,0 +1,12 @@
+# Cố định kết thúc dòng LF cho mọi file văn bản (tránh lỗi script trong Docker)
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.joblib binary

@@ -1,0 +1,25 @@
+# Biến môi trường
+.env
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.venv/
+
+# Node
+node_modules/
+dist/
+
+# Dữ liệu sinh ra khi chạy
+backend/media/
+backend/artifacts/
+celerybeat-schedule*
+
+# Khác
+*.log
+.DS_Store
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json

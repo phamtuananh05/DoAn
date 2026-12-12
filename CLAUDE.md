@@ -89,6 +89,8 @@ Logic nghiệp vụ đặt trong `services.py` của từng app, không viết d
 # Chạy môi trường phát triển
 docker compose up -d
 docker compose logs -f backend
+docker compose restart celery_worker celery_beat   # sau khi sửa code task Celery
+docker compose exec frontend npm install           # khi thêm package frontend (node_modules nằm trong named volume)
 
 # Lệnh Django (chạy trong container)
 docker compose exec backend python manage.py migrate
