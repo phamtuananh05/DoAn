@@ -54,6 +54,8 @@ Model kế thừa `AbstractBaseUser` (không dùng `PermissionsMixin`), `USERNAM
 | date_joined | TIMESTAMPTZ | NOT NULL | |
 | last_login | TIMESTAMPTZ | | |
 
+Ràng buộc: UNIQUE (`LOWER(email)`), chặn email trùng khác hoa thường cả khi ghi bằng `bulk_create`/`update` (không qua bước chuẩn hóa).
+
 **`user_preferred_categories`**: thể loại quan tâm (UC01, UC11)
 
 | Trường | Kiểu | Ràng buộc | Mô tả |
@@ -102,7 +104,7 @@ Ràng buộc: UNIQUE (`user_id`, `category_id`).
 | price | NUMERIC(12,0) | NOT NULL, ≥ 0 | Giá hiện tại |
 | stock | INTEGER | NOT NULL, ≥ 0 | Tồn kho (BR04) |
 | cover_image | VARCHAR(255) | | Đường dẫn ảnh bìa |
-| publisher_id | BIGINT | FK → publishers | |
+| publisher_id | BIGINT | FK → publishers, NOT NULL | Nhà xuất bản là thông tin bắt buộc (cột bắt buộc trong file nhập sách và trang quản trị) |
 | publish_year | SMALLINT | | |
 | pages | INTEGER | | |
 | is_active | BOOLEAN | NOT NULL, mặc định TRUE | FALSE = bị ẩn (BR12) |
@@ -122,7 +124,7 @@ Ràng buộc: UNIQUE (`user_id`, `category_id`).
 | book_id | BIGINT | FK → books, NOT NULL |
 | author_id | BIGINT | FK → authors, NOT NULL |
 
-Ràng buộc: UNIQUE (`book_id`, `author_id`) (bảng nối mặc định của Django `ManyToManyField`).
+Ràng buộc: UNIQUE (`book_id`, `author_id`). Khai báo bằng model trung gian (`ManyToManyField(through=...)`) để đặt được `on_delete` ở mục 6 (bảng nối mặc định của Django luôn dùng `CASCADE`).
 
 **`book_categories`**: một sách có thể thuộc nhiều thể loại
 
@@ -132,7 +134,7 @@ Ràng buộc: UNIQUE (`book_id`, `author_id`) (bảng nối mặc định của 
 | book_id | BIGINT | FK → books, NOT NULL |
 | category_id | BIGINT | FK → categories, NOT NULL |
 
-Ràng buộc: UNIQUE (`book_id`, `category_id`) (bảng nối mặc định của Django `ManyToManyField`).
+Ràng buộc: UNIQUE (`book_id`, `category_id`). Khai báo bằng model trung gian như `book_authors`.
 
 ### 3.3. Nhóm mua hàng
 
@@ -227,6 +229,8 @@ Ràng buộc: UNIQUE (`user_id`, `book_id`) (BR11).
 | created_at | TIMESTAMPTZ | NOT NULL | Với `rating`: cập nhật lại khi sửa đánh giá |
 
 Chỉ mục: (`user_id`, `created_at`), (`book_id`), (`type`).
+
+Ràng buộc: UNIQUE (`user_id`, `book_id`) WHERE `type = 'rating'`.
 
 - Mỗi cặp (người dùng, sách) chỉ có **một** dòng `type = rating`; sửa đánh giá thì cập nhật `value` của dòng đó. Đánh giá bị quản trị viên ẩn vẫn giữ dòng `rating`.
 - Không ghi hành vi của tài khoản `role = admin`.

@@ -20,7 +20,7 @@ INSTALLED_APPS = [
     "django.contrib.postgres",
     "rest_framework",
     "rest_framework_simplejwt",
-    # rest_framework_simplejwt.token_blacklist được bật ở B03 cùng AUTH_USER_MODEL
+    "rest_framework_simplejwt.token_blacklist",
     "accounts",
     "catalog",
     "shopping",
@@ -61,6 +61,9 @@ DATABASES = {
 }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Người dùng đăng nhập bằng email, phân quyền theo role (02-database.md mục 3.1)
+AUTH_USER_MODEL = "accounts.User"
 
 # Ngôn ngữ, múi giờ (02-database.md mục 1)
 LANGUAGE_CODE = "vi"

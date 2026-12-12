@@ -6,6 +6,7 @@ x-backend-common: &backend-common
     - ./backend:/app
     - media:/app/media
     - artifacts:/app/artifacts
+    - ./data:/app/data:ro # dữ liệu sách cho lệnh import_books
   depends_on:
     db:
       condition: service_healthy

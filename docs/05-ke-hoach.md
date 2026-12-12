@@ -75,7 +75,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
 
 ### Giai đoạn 1. Backend nghiệp vụ
 
-- [ ] **B03. Models và dữ liệu ban đầu**
+- [x] **B03. Models và dữ liệu ban đầu**
   - Tạo toàn bộ models theo `02-database.md`, đúng ràng buộc, chỉ mục và bảng `on_delete` (mục 6). `User` kế thừa `AbstractBaseUser`, đăng nhập bằng email, có `is_simulated`. `orders.shipping_fee` không có giá trị mặc định.
   - Đặt `AUTH_USER_MODEL = "accounts.User"` và thêm `rest_framework_simplejwt.token_blacklist` vào `INSTALLED_APPS` **trước** lần `migrate` đầu tiên (DB phát triển chưa được migrate ở B01–B02).
   - Tiền trả về API dạng **số nguyên** (`86000`, không phải `86000.0` hay `"86000"`): tạo một serializer field dùng chung cho mọi trường tiền (`price`, `unit_price`, `shipping_fee`, `subtotal`, `total`…), dùng từ B04 trở đi.

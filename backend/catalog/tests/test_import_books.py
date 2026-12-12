@@ -1,0 +1,231 @@
+"""Test lệnh import_books bằng file CSV tạm, không phụ thuộc data/books.csv."""
+
+import csv
+
+import pytest
+from django.core.management import CommandError, call_command
+
+from catalog.models import Author, Book, Category, Publisher
+from catalog.services import import_books_from_csv
+
+pytestmark = pytest.mark.django_db
+
+HEADER = [
+    "title",
+    "authors",
+    "categories",
+    "publisher",
+    "publish_year",
+    "pages",
+    "price",
+    "stock",
+    "description",
+    "cover_image",
+]
+LONG_DESCRIPTION = " ".join(["Mô tả sách đủ dài cho TF-IDF."] * 10)
+
+
+def make_row(**overrides):
+    row = {
+        "title": "Đắc Nhân Tâm",
+        "authors": "Dale Carnegie",
+        "categories": "Kỹ năng sống;Tâm lý học",
+        "publisher": "NXB Tổng hợp TP.HCM",
+        "publish_year": "2021",
+        "pages": "320",
+        "price": "86000",
+        "stock": "50",
+        "description": LONG_DESCRIPTION,
+        "cover_image": "",
+    }
+    row.update(overrides)
+    return row
+
+
+@pytest.fixture
+def media_root(tmp_path, settings):
+    settings.MEDIA_ROOT = tmp_path / "media"
+    return settings.MEDIA_ROOT
+
+
+@pytest.fixture
+def write_csv(tmp_path):
+    def _write(rows, header=HEADER, encoding="utf-8"):
+        path = tmp_path / "books.csv"
+        with path.open("w", encoding=encoding, newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=header, extrasaction="ignore")
+            writer.writeheader()
+            writer.writerows(rows)
+        return path
+
+    return _write
+
+
+def test_import_creates_books_and_related(write_csv, media_root):
+    path = write_csv(
+        [
+            make_row(),
+            make_row(
+                title="Tuổi Trẻ Đáng Giá Bao Nhiêu",
+                authors="Rosie Nguyễn",
+                categories="Kỹ năng sống",
+                publisher="NXB Hội Nhà Văn",
+                publish_year="",
+                pages="",
+            ),
+        ]
+    )
+    result = import_books_from_csv(path)
+
+    assert (result.created, result.updated, result.errors) == (2, 0, [])
+    book = Book.objects.get(title="Đắc Nhân Tâm")
+    assert book.slug == "dac-nhan-tam"
+    assert book.price == 86000
+    assert book.stock == 50
+    assert book.publish_year == 2021
+    assert book.pages == 320
+    assert book.publisher.name == "NXB Tổng hợp TP.HCM"
+    assert [a.name for a in book.authors.all()] == ["Dale Carnegie"]
+    assert {c.name for c in book.categories.all()} == {"Kỹ năng sống", "Tâm lý học"}
+    assert not book.cover_image
+
+    other = Book.objects.get(slug="tuoi-tre-dang-gia-bao-nhieu")
+    assert other.publish_year is None
+    assert other.pages is None
+    # Thể loại dùng chung không bị tạo trùng
+    assert Category.objects.count() == 2
+    assert Category.objects.get(name="Kỹ năng sống").slug == "ky-nang-song"
+
+
+def test_import_multiple_authors(write_csv, media_root):
+    path = write_csv([make_row(title="Sách chung", authors="Tác giả A; Tác giả B ;")])
+    import_books_from_csv(path)
+    book = Book.objects.get()
+    assert {a.name for a in book.authors.all()} == {"Tác giả A", "Tác giả B"}
+
+
+def test_reimport_updates_without_duplicates(write_csv, media_root):
+    path = write_csv([make_row()])
+    import_books_from_csv(path)
+    slug = Book.objects.get().slug
+
+    path = write_csv([make_row(price="99000", stock="7", categories="Tâm lý học")])
+    result = import_books_from_csv(path)
+
+    assert (result.created, result.updated) == (0, 1)
+    book = Book.objects.get()
+    assert book.slug == slug
+    assert book.price == 99000
+    assert book.stock == 7
+    assert [c.name for c in book.categories.all()] == ["Tâm lý học"]
+    assert Author.objects.count() == 1
+    assert Publisher.objects.count() == 1
+
+
+def test_same_title_different_first_author_is_new_book(write_csv, media_root):
+    path = write_csv([make_row(), make_row(authors="Tác giả khác")])
+    result = import_books_from_csv(path)
+    assert result.created == 2
+    assert sorted(Book.objects.values_list("slug", flat=True)) == [
+        "dac-nhan-tam",
+        "dac-nhan-tam-2",
+    ]
+
+
+def test_invalid_rows_are_skipped_with_line_numbers(write_csv, media_root):
+    path = write_csv(
+        [
+            make_row(title="Sách 1"),  # dòng 2: hợp lệ
+            make_row(title="Sách 2", price="abc"),  # dòng 3
+            make_row(title="Sách 3", stock="5.5"),  # dòng 4
+            make_row(title=""),  # dòng 5
+            make_row(title="Sách 5", authors=" ; "),  # dòng 6
+            make_row(title="Sách 6", price="-1"),  # dòng 7
+            make_row(title="Sách 7", publish_year="năm"),  # dòng 8
+            make_row(title="Sách 8"),  # dòng 9: hợp lệ
+        ]
+    )
+    result = import_books_from_csv(path)
+
+    assert result.created == 2
+    assert set(Book.objects.values_list("title", flat=True)) == {"Sách 1", "Sách 8"}
+    assert [error.split(":")[0] for error in result.errors] == [
+        "Dòng 3",
+        "Dòng 4",
+        "Dòng 5",
+        "Dòng 6",
+        "Dòng 7",
+        "Dòng 8",
+    ]
+    assert "price" in result.errors[0]
+    assert "stock" in result.errors[1]
+    assert "title" in result.errors[2]
+
+
+def test_line_numbers_with_multiline_description(write_csv, media_root):
+    path = write_csv(
+        [
+            make_row(title="Sách 1", description="Dòng một\nDòng hai\nDòng ba"),  # dòng 2-4
+            make_row(title="Sách 2", price="x"),  # dòng 5
+        ]
+    )
+    result = import_books_from_csv(path)
+    assert result.errors[0].startswith("Dòng 5:")
+    assert Book.objects.get().description == "Dòng một\nDòng hai\nDòng ba"
+
+
+def test_missing_required_header_column(write_csv, media_root):
+    header = [column for column in HEADER if column != "price"]
+    path = write_csv([make_row()], header=header)
+    with pytest.raises(CommandError, match="price"):
+        call_command("import_books", str(path))
+    assert not Book.objects.exists()
+
+
+def test_missing_file():
+    with pytest.raises(CommandError):
+        call_command("import_books", "/khong/ton/tai.csv")
+
+
+def test_utf8_bom_is_accepted(write_csv, media_root):
+    path = write_csv([make_row()], encoding="utf-8-sig")
+    result = import_books_from_csv(path)
+    assert result.created == 1
+
+
+def test_cover_image_is_copied(write_csv, media_root, tmp_path):
+    covers = tmp_path / "covers"
+    covers.mkdir()
+    (covers / "dac-nhan-tam.jpg").write_bytes(b"anh")
+    path = write_csv([make_row(cover_image="dac-nhan-tam.jpg")])
+
+    result = import_books_from_csv(path)
+
+    assert result.warnings == []
+    book = Book.objects.get()
+    assert book.cover_image.name == "covers/dac-nhan-tam.jpg"
+    assert (media_root / "covers" / "dac-nhan-tam.jpg").read_bytes() == b"anh"
+
+
+def test_missing_cover_file_warns_and_imports(write_csv, media_root):
+    path = write_csv([make_row(cover_image="khong-co.jpg")])
+    result = import_books_from_csv(path)
+    assert result.created == 1
+    assert not Book.objects.get().cover_image
+    assert any("Dòng 2" in w and "khong-co.jpg" in w for w in result.warnings)
+
+
+def test_short_description_only_warns(write_csv, media_root):
+    path = write_csv([make_row(description="Mô tả ngắn.")])
+    result = import_books_from_csv(path)
+    assert result.created == 1
+    assert any("mô tả ngắn" in w for w in result.warnings)
+
+
+def test_command_prints_summary(write_csv, media_root, capsys):
+    path = write_csv([make_row(), make_row(title="Lỗi", stock="")])
+    call_command("import_books", str(path))
+    out = capsys.readouterr().out
+    assert "1 sách mới" in out
+    assert "1 dòng lỗi" in out
+    assert "Dòng 3" in out

@@ -93,10 +93,12 @@ docker compose up -d
 docker compose logs -f backend
 docker compose restart celery_worker celery_beat   # sau khi sửa code task Celery
 docker compose exec frontend npm install           # khi thêm package frontend (node_modules nằm trong named volume)
+docker compose build backend celery_worker celery_beat && docker compose up -d   # sau khi sửa requirements*.txt
 
 # Lệnh Django (chạy trong container)
 docker compose exec backend python manage.py migrate
 docker compose exec backend python manage.py import_books data/books.csv
+docker compose exec backend python manage.py import_books data/books.sample.csv   # dữ liệu mẫu 20 sách
 docker compose exec backend python manage.py create_admin
 docker compose exec backend python manage.py generate_simulated_data
 docker compose exec backend python manage.py clear_simulated_data
