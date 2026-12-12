@@ -102,7 +102,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - Test dùng fixture/factory riêng, **không** phụ thuộc file CSV (test lệnh nhập dùng file CSV tạm tạo trong test).
   - *Tiêu chí:* migrate thành công; nhập được toàn bộ `books.sample.csv` (và `books.csv` khi đã có); test các ràng buộc UNIQUE và quy tắc xóa.
 
-- [ ] **B04. API tài khoản**
+- [x] **B04. API tài khoản**
   - Đăng ký (kèm `preferred_category_ids`), đăng nhập, refresh, đăng xuất (cookie `httpOnly`), thông tin cá nhân, đổi mật khẩu, thể loại quan tâm.
   - Kiểm tra dữ liệu theo `03-api.md` mục 1.7.
   - *Tài liệu:* `03-api.md` mục 1.2, 1.5, 1.7, 2; `01-yeu-cau.md` BR01, BR02, BR13.
@@ -139,7 +139,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
 - [ ] **B09. API quản trị và thống kê**
   - CRUD sách (không có xóa), thể loại, tác giả, nhà xuất bản; tải ảnh bìa vào `media/covers/`.
   - Thêm sách, sửa nội dung, ẩn/hiện sách thì gọi `recommendations/services.py::on_book_content_changed(book_id)`; ở bước này hàm **để rỗng**, B19 mới nối vào Celery.
-  - Quản lý đơn hàng (chuyển trạng thái hợp lệ; `completed` thì cộng `sold_count`; hủy gọi `cancel_order`), người dùng (khóa thì blacklist refresh token), đánh giá.
+  - Quản lý đơn hàng (chuyển trạng thái hợp lệ; `completed` thì cộng `sold_count`; hủy gọi `cancel_order`), người dùng (khóa thì gọi `accounts/services.py::blacklist_all_refresh_tokens(user)` trong cùng transaction), đánh giá.
   - 4 API thống kê theo quy tắc ở `03-api.md` mục 10.4.
   - *Tài liệu:* `03-api.md` mục 10.1, 10.2, 10.4.
   - *Tiêu chí:* khách hàng gọi API quản trị bị 403; test mọi chuyển trạng thái hợp lệ và không hợp lệ; quản trị viên hủy được đơn `confirmed`; khóa tài khoản thì refresh của người đó bị từ chối; doanh thu chỉ tính `subtotal` của đơn `completed` theo `completed_at`.
@@ -162,6 +162,8 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - Ô tìm kiếm đơn giản dùng `GET /api/books?q=` (B20 thay bằng ô tìm kiếm 4 trạng thái).
   - Trang thanh toán tự điền sẵn thông tin nhận hàng từ `/api/checkout/summary`; giỏ hiển thị sách không còn bán (`is_available`, `stock`).
   - Hộp chọn thể loại quan tâm ở lần truy cập đầu (có nút "Bỏ qua").
+  - Đăng ký gửi kèm `preferred_category_ids` từ `localStorage`. Đăng ký thành công (API không cấp token) thì frontend tự gọi `POST /api/auth/login` bằng email, mật khẩu vừa nhập, rồi chạy luồng sau đăng nhập như bình thường (gộp giỏ hàng khách vãng lai); người dùng không phải nhập lại.
+  - Nhận 429 `TOO_MANY_REQUESTS` ở đăng nhập, đăng ký: hiển thị thông báo chờ theo `details.retry_after`.
   - *Tài liệu:* `01-yeu-cau.md` mục 3.1, 3.2.
   - *Test frontend:* hộp chọn thể loại (lưu, bỏ qua, không hiện lại); chặn khách vãng lai đặt hàng và yêu thích.
   - *Tiêu chí:* đi trọn luồng xem sách → thêm giỏ → đăng nhập → đặt hàng → xem đơn → hủy đơn; hiển thị tốt trên điện thoại.
@@ -244,6 +246,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
     - `nginx`: phục vụ bản build React (nhiều giai đoạn trong Dockerfile: build bằng Node, chạy bằng Nginx), chuyển tiếp `/api` sang Gunicorn, phục vụ `/media`.
     - Giữ `db`, `redis`, `celery_worker`, `celery_beat`.
     - Cookie refresh token bật `Secure` khi có HTTPS.
+    - `DRF_NUM_PROXIES=1` (Nginx đứng trước Gunicorn) để giới hạn tần suất lấy đúng IP người dùng; Nginx đặt `X-Forwarded-For`.
   - Lệnh `python manage.py setup_demo`: nhập sách, tạo quản trị viên, sinh dữ liệu mô phỏng, huấn luyện mô hình, tất cả trong một lần.
   - `README.md`: hướng dẫn chạy cả hai môi trường, tài khoản demo.
   - *Tiêu chí:* máy mới chỉ cần `docker compose -f docker-compose.prod.yml up` và `setup_demo` là demo được; đăng nhập, tải lại trang vẫn giữ phiên.

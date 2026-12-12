@@ -15,6 +15,7 @@ router = SimpleRouter(trailing_slash=False)
 
 urlpatterns = [
     path("api/health", health),
+    path("api/", include("accounts.urls")),
     path("api/", include(router.urls)),
 ]
 

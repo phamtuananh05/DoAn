@@ -40,6 +40,7 @@ ERROR_MESSAGES = {
     "CANNOT_LOCK_SELF": "Không thể tự khóa tài khoản của chính mình",
     "INVALID_FILE": "Tệp không hợp lệ",
     "TRAINING_RUNNING": "Đang có lần huấn luyện chạy",
+    "TOO_MANY_REQUESTS": "Bạn thao tác quá nhiều lần, vui lòng thử lại sau",
     "INTERNAL_ERROR": "Đã có lỗi xảy ra, vui lòng thử lại sau",
 }
 
@@ -101,6 +102,10 @@ def _classify(exc, data) -> tuple[str, str | None, dict]:
         return "METHOD_NOT_ALLOWED", None, {}
     if isinstance(exc, exceptions.UnsupportedMediaType):
         return "UNSUPPORTED_MEDIA_TYPE", None, {}
+    if isinstance(exc, exceptions.Throttled):
+        # Header Retry-After do DRF đặt; details lặp lại số giây để frontend hiển thị
+        retry_after = int(exc.wait) if exc.wait is not None else None
+        return "TOO_MANY_REQUESTS", None, {"retry_after": retry_after}
     # Các APIException khác (ít gặp): dùng mã mặc định của DRF
     code = getattr(exc, "default_code", "error").upper()
     return code, str(getattr(exc, "detail", "")) or None, {}

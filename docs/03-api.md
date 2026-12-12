@@ -33,6 +33,8 @@
 - **Tài khoản bị khóa (BR02):**
   - Mỗi request có token đều kiểm tra `is_active` của người dùng. Tài khoản bị khóa: mọi API cần đăng nhập và cả `/api/auth/refresh` đều trả **403 `ACCOUNT_LOCKED`** (kể cả khi access token còn hạn).
   - Khi quản trị viên khóa tài khoản: blacklist **toàn bộ** refresh token của người đó.
+  - Đăng nhập đúng mật khẩu mới báo `ACCOUNT_LOCKED`; sai mật khẩu luôn trả `INVALID_CREDENTIALS` (không lộ trạng thái tài khoản).
+- **Lỗi ở `/api/auth/refresh`:** thiếu cookie trả 401 `NOT_AUTHENTICATED`; token hỏng, hết hạn hoặc đã blacklist trả 401 `TOKEN_INVALID`. Mọi lỗi đều kèm lệnh xóa cookie, **trừ** 403 `CSRF_HEADER_MISSING` (request có thể do trang web lạ gửi, không được làm người dùng bị đăng xuất).
 - **Đổi mật khẩu:** blacklist mọi refresh token khác của người dùng; phiên hiện tại được cấp access token và cookie refresh token mới.
 - `localStorage` **chỉ** dùng cho dữ liệu của khách vãng lai: giỏ hàng, thể loại quan tâm, lịch sử tìm kiếm. Không lưu token.
 
@@ -69,6 +71,7 @@ Trả về mã HTTP phù hợp, kèm nội dung:
 | 405 | Phương thức HTTP không được hỗ trợ |
 | 409 | Xung đột, ví dụ đang có lần huấn luyện chạy |
 | 415 | Định dạng dữ liệu gửi lên không được hỗ trợ |
+| 429 | Gửi quá nhiều request trong thời gian ngắn (giới hạn tần suất) |
 | 500 | Lỗi không lường trước; chỉ trả thông báo chung, chi tiết ghi vào log |
 
 **Danh sách mã lỗi (`code`):**
@@ -98,6 +101,7 @@ Trả về mã HTTP phù hợp, kèm nội dung:
 | `TRAINING_RUNNING` | 409 | Đang có lần huấn luyện cùng loại |
 | `METHOD_NOT_ALLOWED` | 405 | Gọi API bằng phương thức không được hỗ trợ |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | `Content-Type` không được hỗ trợ (chỉ nhận JSON, `multipart/form-data`) |
+| `TOO_MANY_REQUESTS` | 429 | Vượt giới hạn tần suất theo IP: `/api/auth/login` 10 lần/phút, `/api/auth/register` 5 lần/phút. `details.retry_after` là số giây cần chờ (kèm header `Retry-After`) |
 | `INTERNAL_ERROR` | 500 | Lỗi không lường trước; `details` rỗng |
 
 Thêm mã mới khi cần thì cập nhật bảng này.
@@ -142,10 +146,10 @@ Lỗi kiểm tra trả 400 `VALIDATION_ERROR`, `details` dạng `{ "<tên trư�
 
 | Phương thức | Đường dẫn | Quyền | Mô tả | UC |
 |---|---|---|---|---|
-| POST | `/api/auth/register` | 🌐 | Đăng ký. Bắt buộc `email`, `password`, `full_name`; tùy chọn `preferred_category_ids` để chuyển thể loại quan tâm của khách vãng lai vào tài khoản (BR13). Email trùng trả 400 `EMAIL_EXISTS` | UC07 |
+| POST | `/api/auth/register` | 🌐 | Đăng ký. Bắt buộc `email`, `password`, `full_name`; tùy chọn `preferred_category_ids` để chuyển thể loại quan tâm của khách vãng lai vào tài khoản (BR13). Email trùng trả 400 `EMAIL_EXISTS`. Thành công trả 201 kèm thông tin người dùng, **không** cấp token: frontend tự gọi `/api/auth/login` ngay sau đó | UC07 |
 | POST | `/api/auth/login` | 🌐 | Đăng nhập. Body trả về `access` và thông tin người dùng (gồm `role`); refresh token được đặt vào cookie `httpOnly`, **không** trả trong body. Tài khoản bị khóa trả 403 (BR02) | UC08, UC17 |
 | POST | `/api/auth/refresh` | 🌐 | Đọc refresh token từ cookie, trả `access` mới và đặt lại cookie refresh token mới (xoay vòng). Yêu cầu header `X-Requested-With` | |
-| POST | `/api/auth/logout` | 🌐 | Blacklist refresh token trong cookie và xóa cookie. Yêu cầu header `X-Requested-With` | UC09 |
+| POST | `/api/auth/logout` | 🌐 | Blacklist refresh token trong cookie và xóa cookie; trả 204, kể cả khi không có cookie hoặc cookie hỏng. Yêu cầu header `X-Requested-With` | UC09 |
 | GET | `/api/me` | 👤 | Xem thông tin cá nhân | UC10 |
 | PATCH | `/api/me` | 👤 | Sửa họ tên, số điện thoại, địa chỉ mặc định | UC10 |
 | POST | `/api/me/change-password` | 👤 | Đổi mật khẩu (`old_password`, `new_password`). Blacklist các refresh token khác; trả `access` mới và đặt lại cookie refresh token (mục 1.2) | UC10 |

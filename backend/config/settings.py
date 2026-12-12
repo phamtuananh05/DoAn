@@ -87,10 +87,19 @@ CELERY_BROKER_URL = env("CELERY_BROKER_URL", default="redis://redis:6379/1")
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_TASK_TRACK_STARTED = True
 
+# Bộ nhớ đệm (gợi ý, giới hạn tần suất) dùng Redis
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": REDIS_URL,
+    }
+}
+
 # ===== Django REST Framework (03-api.md mục 1) =====
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework_simplejwt.authentication.JWTAuthentication",
+        # Kiểm tra is_active ở mỗi request: tài khoản bị khóa → 403 ACCOUNT_LOCKED
+        "accounts.authentication.ActiveUserJWTAuthentication",
     ],
     # Mặc định yêu cầu đăng nhập; API công khai khai báo AllowAny
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
@@ -104,6 +113,14 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "config.exceptions.api_exception_handler",
     "COERCE_DECIMAL_TO_STRING": False,
     "TEST_REQUEST_DEFAULT_FORMAT": "json",
+    # Giới hạn tần suất theo IP cho API khai báo throttle_scope (lưu đếm trong CACHES)
+    "DEFAULT_THROTTLE_RATES": {
+        "login": "10/min",
+        "register": "5/min",
+    },
+    # Số proxy đứng trước backend (Nginx khi chạy thật) để lấy đúng IP từ X-Forwarded-For.
+    # 0: dùng REMOTE_ADDR, không tin header do client tự gửi
+    "NUM_PROXIES": env.int("DRF_NUM_PROXIES", default=0),
 }
 
 # ===== SimpleJWT (03-api.md mục 1.2) =====

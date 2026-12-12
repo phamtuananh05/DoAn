@@ -103,7 +103,7 @@ Chi tiết chuyển trạng thái: `03-api.md` mục 10.2.
 
 ## 6. Yêu cầu phi chức năng
 
-- **Bảo mật:** mật khẩu được mã hóa; xác thực bằng JWT; phân quyền theo vai trò.
+- **Bảo mật:** mật khẩu được mã hóa; xác thực bằng JWT; phân quyền theo vai trò; giới hạn tần suất theo IP để chống dò mật khẩu và tạo tài khoản hàng loạt (đăng nhập 10 lần/phút, đăng ký 5 lần/phút, vượt quá trả 429 `TOO_MANY_REQUESTS`).
 - **Hiệu năng:** kết quả gợi ý được lưu sẵn (cache) để trả về nhanh; gợi ý khi đang nhập phản hồi gần như tức thời.
 - **Giao diện:** tiếng Việt, hiển thị tốt trên máy tính và điện thoại (responsive).
 - **Triển khai:** chạy toàn bộ hệ thống bằng một lệnh `docker compose up`.
