@@ -1,7 +1,13 @@
 import type { CategoryBrief } from '../types/catalog'
-import type { LoginPayload, LoginResponse, User } from '../types/auth'
+import type { LoginPayload, LoginResponse, RegisterPayload, User } from '../types/auth'
 import { apiClient, LOGIN_URL, refreshAccessToken } from './client'
 import { clearAccessToken, setAccessToken } from './tokenStore'
+
+// Đăng ký không cấp token (03-api.md mục 2): trang đăng ký tự gọi login ngay sau đó
+export async function register(payload: RegisterPayload): Promise<User> {
+  const response = await apiClient.post<User>('/auth/register', payload)
+  return response.data
+}
 
 export async function login(payload: LoginPayload): Promise<LoginResponse> {
   const response = await apiClient.post<LoginResponse>(LOGIN_URL, payload)

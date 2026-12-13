@@ -1,8 +1,12 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate, useSearchParams } from 'react-router'
-import { getApiError } from '../api/errors'
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router'
+import { AuthCard } from '../components/AuthCard'
 import { LoadingScreen } from '../components/LoadingScreen'
+import { Alert } from '../components/ui/Alert'
+import { Button } from '../components/ui/Button'
+import { TextField } from '../components/ui/fields'
 import { useAuth } from '../hooks/useAuth'
+import { errorMessage } from '../lib/apiMessages'
 import { homePathFor, safeNext } from '../lib/redirect'
 
 const NOTICE_MESSAGES = {
@@ -10,24 +14,23 @@ const NOTICE_MESSAGES = {
   accountLocked: 'Tài khoản của bạn đã bị khóa.',
 } as const
 
-function loginErrorMessage(err: unknown): string {
-  const apiError = getApiError(err)
-  if (!apiError) return 'Không kết nối được máy chủ. Vui lòng thử lại.'
-  if (apiError.code === 'TOO_MANY_REQUESTS') {
-    const retryAfter = apiError.details.retry_after
-    return typeof retryAfter === 'number' && retryAfter > 0
-      ? `Bạn thử quá nhiều lần. Vui lòng thử lại sau ${Math.ceil(retryAfter)} giây.`
-      : 'Bạn thử quá nhiều lần. Vui lòng thử lại sau.'
-  }
-  // INVALID_CREDENTIALS, ACCOUNT_LOCKED, VALIDATION_ERROR...: server đã trả thông báo tiếng Việt
-  return apiError.message
+// Trang đăng ký chuyển sang khi đã tạo tài khoản nhưng tự đăng nhập không thành công
+export interface LoginLocationState {
+  registeredEmail?: string
 }
 
-// Trang đăng nhập tối giản ở B10; B11 hoàn thiện giao diện
+function readLocationState(state: unknown): LoginLocationState {
+  if (typeof state !== 'object' || state === null) return {}
+  const email = (state as Record<string, unknown>).registeredEmail
+  return typeof email === 'string' ? { registeredEmail: email } : {}
+}
+
 export function LoginPage() {
   const { status, user, notice: noticeKey, login } = useAuth()
   const [searchParams] = useSearchParams()
-  const [email, setEmail] = useState('')
+  const location = useLocation()
+  const { registeredEmail } = readLocationState(location.state)
+  const [email, setEmail] = useState(registeredEmail ?? '')
   const [password, setPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -39,6 +42,8 @@ export function LoginPage() {
   }
 
   const notice = noticeKey ? NOTICE_MESSAGES[noticeKey] : null
+  const next = searchParams.get('next')
+  const registerPath = next ? `/register?next=${encodeURIComponent(next)}` : '/register'
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -48,57 +53,55 @@ export function LoginPage() {
     try {
       await login({ email: email.trim(), password })
     } catch (err) {
-      setError(loginErrorMessage(err))
+      // INVALID_CREDENTIALS, ACCOUNT_LOCKED, 429...: server đã trả thông báo tiếng Việt
+      setError(errorMessage(err))
       setSubmitting(false)
     }
   }
 
   return (
-    <div className="mx-auto w-full max-w-sm rounded-xl bg-white p-6 shadow-sm">
-      <h1 className="text-xl font-semibold">Đăng nhập</h1>
-      {notice && !error && (
-        <p role="status" className="mt-4 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          {notice}
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="mt-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
-          {error}
-        </p>
-      )}
-      <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-4">
-        <label className="flex flex-col gap-1 text-sm">
-          Email
-          <input
+    <AuthCard
+      title="Đăng nhập"
+      subtitle="Chào mừng bạn quay lại nhà sách."
+      footer={
+        <>
+          Chưa có tài khoản?{' '}
+          <Link to={registerPath} className="font-medium text-primary hover:underline">
+            Đăng ký ngay
+          </Link>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        {registeredEmail && !error && (
+          <Alert variant="success">Đăng ký thành công. Vui lòng đăng nhập để tiếp tục.</Alert>
+        )}
+        {notice && !error && <Alert variant="warning">{notice}</Alert>}
+        {error && <Alert variant="error">{error}</Alert>}
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+          <TextField
+            label="Email"
             type="email"
             name="email"
             autoComplete="email"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="rounded-md border border-slate-300 px-3 py-2 text-base focus:border-emerald-600 focus:outline-none"
           />
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          Mật khẩu
-          <input
+          <TextField
+            label="Mật khẩu"
             type="password"
             name="password"
             autoComplete="current-password"
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="rounded-md border border-slate-300 px-3 py-2 text-base focus:border-emerald-600 focus:outline-none"
           />
-        </label>
-        <button
-          type="submit"
-          disabled={submitting}
-          className="rounded-md bg-emerald-600 px-4 py-2 font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          {submitting ? 'Đang đăng nhập…' : 'Đăng nhập'}
-        </button>
-      </form>
-    </div>
+          <Button type="submit" loading={submitting} loadingText="Đang đăng nhập…" className="mt-2 w-full">
+            Đăng nhập
+          </Button>
+        </form>
+      </div>
+    </AuthCard>
   )
 }

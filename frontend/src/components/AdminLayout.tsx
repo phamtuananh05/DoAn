@@ -11,28 +11,28 @@ export function AdminLayout() {
   }
 
   const linkClass = ({ isActive }: { isActive: boolean }) =>
-    `rounded-md px-3 py-2 ${isActive ? 'bg-slate-700 text-white' : 'text-slate-300 hover:bg-slate-800'}`
+    `rounded-control px-3 py-2 ${isActive ? 'bg-sidebar-active text-on-sidebar' : 'text-on-sidebar-muted hover:bg-sidebar-active'}`
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900 md:flex-row">
-      <aside className="bg-slate-900 text-sm md:w-56 md:shrink-0">
+    <div className="flex min-h-screen flex-col bg-background text-text md:flex-row">
+      <aside className="bg-sidebar text-sm md:w-56 md:shrink-0">
         <div className="flex items-center justify-between px-4 py-3 md:block">
-          <Link to="/admin" className="text-lg font-semibold text-white">
+          <Link to="/admin" className="text-lg font-semibold text-on-sidebar">
             Quản trị
           </Link>
-          <p className="truncate text-slate-400 md:mt-1">{user?.full_name}</p>
+          <p className="truncate text-on-sidebar-muted md:mt-1">{user?.full_name}</p>
         </div>
         <nav className="flex gap-1 overflow-x-auto px-2 pb-2 md:flex-col md:pb-4">
           <NavLink to="/admin" end className={linkClass}>
             Tổng quan
           </NavLink>
-          <Link to="/" className="rounded-md px-3 py-2 text-slate-300 hover:bg-slate-800">
+          <Link to="/" className="rounded-control px-3 py-2 text-on-sidebar-muted hover:bg-sidebar-active">
             Về cửa hàng
           </Link>
           <button
             type="button"
             onClick={handleLogout}
-            className="rounded-md px-3 py-2 text-left text-slate-300 hover:bg-slate-800"
+            className="rounded-control px-3 py-2 text-left text-on-sidebar-muted hover:bg-sidebar-active"
           >
             Đăng xuất
           </button>

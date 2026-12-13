@@ -36,7 +36,7 @@ describe('khôi phục phiên khi khởi động', () => {
     renderApp('/')
 
     expect(await screen.findByText('Xin chào, Nguyễn An.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Đăng xuất' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Tài khoản/ })).toBeInTheDocument()
     expect(getMe).toHaveBeenCalledTimes(1)
   })
 
@@ -101,7 +101,8 @@ describe('đăng nhập', () => {
     const user = userEvent.setup()
     renderApp('/')
 
-    await user.click(await screen.findByRole('button', { name: 'Đăng xuất' }))
+    await user.click(await screen.findByRole('button', { name: /^Tài khoản/ }))
+    await user.click(screen.getByRole('menuitem', { name: 'Đăng xuất' }))
 
     expect(await screen.findByRole('link', { name: 'Đăng nhập' })).toBeInTheDocument()
     expect(logout).toHaveBeenCalledTimes(1)
@@ -113,7 +114,8 @@ describe('đăng nhập', () => {
     const user = userEvent.setup()
     renderApp('/')
 
-    await user.click(await screen.findByRole('button', { name: 'Đăng xuất' }))
+    await user.click(await screen.findByRole('button', { name: /^Tài khoản/ }))
+    await user.click(screen.getByRole('menuitem', { name: 'Đăng xuất' }))
 
     expect(await screen.findByRole('link', { name: 'Đăng nhập' })).toBeInTheDocument()
   })
@@ -133,7 +135,7 @@ describe('sự kiện từ interceptor', () => {
 
     expect(await screen.findByText('Tài khoản của bạn đã bị khóa.')).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/login')
-    expect(screen.queryByRole('button', { name: 'Đăng xuất' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Tài khoản/ })).not.toBeInTheDocument()
   })
 
   it('hết phiên: về trang đăng nhập, giữ đường dẫn để quay lại', async () => {

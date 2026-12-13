@@ -17,6 +17,14 @@ export interface LoginPayload {
   password: string
 }
 
+export interface RegisterPayload {
+  email: string
+  password: string
+  full_name: string
+  // Thể loại quan tâm của khách vãng lai (BR13); id phải tồn tại, nếu không API trả 400
+  preferred_category_ids?: number[]
+}
+
 export interface LoginResponse {
   access: string
   user: User

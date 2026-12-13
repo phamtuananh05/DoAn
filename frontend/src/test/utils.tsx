@@ -2,7 +2,7 @@ import { render } from '@testing-library/react'
 import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
 import { StrictMode } from 'react'
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router'
-import { AuthProvider } from '../auth/AuthProvider'
+import { AppProviders } from '../AppProviders'
 import { routes as appRoutes } from '../router'
 import type { Role, User } from '../types/auth'
 
@@ -32,16 +32,16 @@ export function apiError(status: number, code: string, message = code, details: 
   return new AxiosError(`HTTP ${status}`, undefined, config, null, response)
 }
 
-// Dựng toàn bộ ứng dụng (AuthProvider + router trong bộ nhớ) ở một đường dẫn
+// Dựng toàn bộ ứng dụng (AppProviders + router trong bộ nhớ) ở một đường dẫn
 export function renderApp(
   path: string,
   options: { strict?: boolean; routes?: RouteObject[] } = {},
 ) {
   const router = createMemoryRouter(options.routes ?? appRoutes, { initialEntries: [path] })
   const tree = (
-    <AuthProvider>
+    <AppProviders>
       <RouterProvider router={router} />
-    </AuthProvider>
+    </AppProviders>
   )
   const result = render(options.strict ? <StrictMode>{tree}</StrictMode> : tree)
   return { ...result, router }

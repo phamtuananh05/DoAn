@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getMe, login, refreshSession } from './api/auth'
@@ -125,8 +125,7 @@ describe('trang đăng nhập', () => {
 
     await submitLogin()
 
-    await screen.findByRole('button', { name: 'Đăng xuất' })
-    expect(router.state.location.pathname).toBe(home)
+    await waitFor(() => expect(router.state.location.pathname).toBe(home))
   })
 
   it('đã đăng nhập mà vào /login thì chuyển đi', async () => {

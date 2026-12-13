@@ -25,15 +25,19 @@ Phong cách nhà sách: sạch, nhiều khoảng trắng, chữ dễ đọc, ả
 
 | Token (`--color-*`) | Giá trị | Dùng cho |
 |---|---|---|
-| `background` | `#fafaf9` (stone-50) | Nền trang |
-| `surface` | `#ffffff` | Thẻ, hộp, form |
+| `background` | `#fafaf9` | Nền trang |
+| `surface` / `surface-muted` | `#ffffff` / `#f5f5f4` | Thẻ, hộp, form / hover, khung đang tải |
 | `text` / `text-muted` | `#1c1917` / `#57534e` | Chữ chính / phụ |
-| `border` | `#e7e5e4` | Viền, đường kẻ |
+| `border` / `border-strong` | `#e7e5e4` / `#d6d3d1` | Viền thẻ, đường kẻ / viền ô nhập, nút phụ |
+| `overlay` | `rgb(28 25 23 / 0.5)` | Nền mờ sau hộp thoại |
 | `primary` / `primary-hover` / `primary-soft` | `#047857` / `#065f46` / `#ecfdf5` | Nút chính, liên kết, trạng thái chọn / hover / nền nhạt |
-| `on-primary` | `#ffffff` | Chữ trên nền `primary` |
+| `on-primary` | `#ffffff` | Chữ trên nền `primary`, `danger` |
 | `price` | `#dc2626` | Giá tiền |
 | `rating` | `#fbbf24` | Sao đánh giá |
-| `danger` / `warning` / `success` / `info` (+ `-soft` cho nền) | `#dc2626` / `#d97706` / `#059669` / `#0284c7` | Thông báo, nhãn trạng thái đơn |
+| `danger` (+ `danger-hover`) / `warning` / `success` / `info`, kèm `-soft` cho nền | `#b91c1c` / `#b45309` / `#047857` / `#0369a1` | Thông báo, nhãn trạng thái đơn (màu đậm để chữ trên nền `-soft` đủ tương phản) |
+| `sidebar` / `sidebar-active` / `on-sidebar` / `on-sidebar-muted` | `#1c1917` / `#44403c` / `#fafaf9` / `#a8a29e` | Thanh bên khu quản trị (B12) |
+
+Bảng màu mặc định của Tailwind bị tắt (`--color-*: initial` trong `@theme`), nên viết nhầm `emerald-700` cũng không có tác dụng. Thêm token mới thì sửa `src/index.css` và bảng này.
 
 Ngoài màu: `--font-sans` (phông chữ), `--radius-card` (12px, thẻ và hộp), `--radius-control` (8px, nút và ô nhập). Test nhỏ hoặc bước kiểm tra `grep` trong mục 5 bảo đảm `src/` (trừ `index.css`) không còn tên bảng màu Tailwind (`(emerald|stone|slate|red|amber|sky)-[0-9]`).
 

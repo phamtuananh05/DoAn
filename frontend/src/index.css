@@ -1,1 +1,64 @@
 @import "tailwindcss";
+
+/*
+ * Token giao diện (docs/ke-hoach-B11.md mục 1). Đây là nơi DUY NHẤT khai báo màu, phông chữ, bo góc.
+ * Component chỉ dùng tên theo vai trò: bg-primary, text-price, border-border, rounded-card...
+ * Bảng màu mặc định của Tailwind bị tắt (--color-*: initial) nên emerald-700, stone-200... không có tác dụng.
+ */
+@theme {
+  --color-*: initial;
+
+  /* Nền và chữ */
+  --color-background: #fafaf9;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f5f5f4;
+  --color-text: #1c1917;
+  --color-text-muted: #57534e;
+  --color-border: #e7e5e4;
+  --color-border-strong: #d6d3d1;
+  --color-overlay: rgb(28 25 23 / 0.5);
+
+  /* Màu chính: lục đậm */
+  --color-primary: #047857;
+  --color-primary-hover: #065f46;
+  --color-primary-soft: #ecfdf5;
+  --color-on-primary: #ffffff;
+
+  /* Sách */
+  --color-price: #dc2626;
+  --color-rating: #fbbf24;
+
+  /* Thông báo; *-soft là nền nhạt đi kèm */
+  --color-danger: #b91c1c;
+  --color-danger-hover: #991b1b;
+  --color-danger-soft: #fef2f2;
+  --color-warning: #b45309;
+  --color-warning-soft: #fffbeb;
+  --color-success: #047857;
+  --color-success-soft: #ecfdf5;
+  --color-info: #0369a1;
+  --color-info-soft: #f0f9ff;
+
+  /* Thanh bên khu quản trị */
+  --color-sidebar: #1c1917;
+  --color-sidebar-active: #44403c;
+  --color-on-sidebar: #fafaf9;
+  --color-on-sidebar-muted: #a8a29e;
+
+  /* Phông chữ: Be Vietnam Pro (thiết kế cho tiếng Việt), nạp ở main.tsx */
+  --font-sans: "Be Vietnam Pro", "Inter", system-ui, sans-serif;
+
+  /* Bo góc */
+  --radius-card: 0.75rem;
+  --radius-control: 0.5rem;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-background);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+}
