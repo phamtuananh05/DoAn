@@ -13,3 +13,17 @@ pythonpath = ["."]
 markers = [
     "throttle: bật giới hạn tần suất (mặc định tắt trong test)",
 ]
+
+[tool.coverage.run]
+source = ["."]
+omit = [
+    "*/migrations/*",
+    "*/tests/*",
+    "conftest.py",
+    "manage.py",
+    "config/asgi.py",
+    "config/wsgi.py",
+]
+
+[tool.coverage.report]
+skip_empty = true

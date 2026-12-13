@@ -44,7 +44,7 @@ Tài liệu thiết kế là nguồn chính xác nhất. Nếu code và tài li�
 | Gợi ý | pandas, scikit-learn (TF-IDF), **Surprise** (SVD), RapidFuzz |
 | Tác vụ nền, bộ nhớ đệm | Celery, Celery Beat, Redis |
 | Triển khai | Docker, Docker Compose |
-| Kiểm thử | Backend: `pytest`, `pytest-django`. Frontend: `Vitest`, `React Testing Library` |
+| Kiểm thử | Backend: `pytest`, `pytest-django`, `pytest-cov`. Frontend: `Vitest`, `React Testing Library` |
 
 ## Cấu trúc thư mục
 
@@ -107,6 +107,7 @@ docker compose exec backend python manage.py setup_demo
 
 # Kiểm thử
 docker compose exec backend pytest
+docker compose exec backend pytest --cov --cov-report=term-missing:skip-covered   # đo độ bao phủ test
 docker compose exec frontend npm run test
 docker compose exec frontend npm run lint
 docker compose exec frontend npm run typecheck

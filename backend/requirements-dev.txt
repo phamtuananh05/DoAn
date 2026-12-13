@@ -2,4 +2,5 @@
 ruff>=0.14
 pytest>=8,<9
 pytest-django>=4.11,<5
+pytest-cov>=6,<8
 factory-boy>=3.3,<4
