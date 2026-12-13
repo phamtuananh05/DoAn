@@ -6,3 +6,7 @@ export const AdminHomePage = lazy(() => import('./AdminHomePage').then((m) => ({
 export const TaxonomyAdminPage = lazy(() =>
   import('./TaxonomyAdminPage').then((m) => ({ default: m.TaxonomyAdminPage })),
 )
+export const AdminBooksPage = lazy(() => import('./AdminBooksPage').then((m) => ({ default: m.AdminBooksPage })))
+export const AdminBookFormPage = lazy(() =>
+  import('./AdminBookFormPage').then((m) => ({ default: m.AdminBookFormPage })),
+)

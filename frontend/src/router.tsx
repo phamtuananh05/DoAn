@@ -1,5 +1,5 @@
 import { createBrowserRouter, type RouteObject } from 'react-router'
-import { AdminHomePage, TaxonomyAdminPage } from './admin/lazyPages'
+import { AdminBookFormPage, AdminBooksPage, AdminHomePage, TaxonomyAdminPage } from './admin/lazyPages'
 import { AdminLayout } from './components/AdminLayout'
 import { AccountPage } from './pages/AccountPage'
 import { CustomerLayout } from './components/CustomerLayout'
@@ -56,6 +56,9 @@ export const routes: RouteObject[] = [
             element: <AdminLayout />,
             children: [
               { index: true, element: <AdminHomePage /> },
+              { path: 'books', element: <AdminBooksPage /> },
+              { path: 'books/new', element: <AdminBookFormPage /> },
+              { path: 'books/:id', element: <AdminBookFormPage /> },
               // key theo loại để đổi trang thì dựng lại từ đầu (không giữ hộp thoại, trạng thái cũ)
               { path: 'categories', element: <TaxonomyAdminPage key="categories" kind="categories" /> },
               { path: 'authors', element: <TaxonomyAdminPage key="authors" kind="authors" /> },
