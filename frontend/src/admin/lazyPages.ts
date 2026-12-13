@@ -10,3 +10,9 @@ export const AdminBooksPage = lazy(() => import('./AdminBooksPage').then((m) => 
 export const AdminBookFormPage = lazy(() =>
   import('./AdminBookFormPage').then((m) => ({ default: m.AdminBookFormPage })),
 )
+export const AdminOrdersPage = lazy(() => import('./AdminOrdersPage').then((m) => ({ default: m.AdminOrdersPage })))
+export const AdminOrderDetailPage = lazy(() =>
+  import('./AdminOrderDetailPage').then((m) => ({ default: m.AdminOrderDetailPage })),
+)
+export const AdminUsersPage = lazy(() => import('./AdminUsersPage').then((m) => ({ default: m.AdminUsersPage })))
+export const AdminReviewsPage = lazy(() => import('./AdminReviewsPage').then((m) => ({ default: m.AdminReviewsPage })))

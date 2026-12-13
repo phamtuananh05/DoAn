@@ -1,6 +1,8 @@
 // Kiểu dữ liệu của API quản trị (03-api.md mục 10)
 
+import type { Role } from './auth'
 import type { AuthorBrief, BookSummary, CategoryBrief, PublisherBrief } from './catalog'
+import type { OrderDetail, OrderListItem } from './order'
 
 // ===== Thể loại, tác giả, nhà xuất bản (mục 10.1) =====
 // book_count đếm cả sách bị ẩn; còn sách thì xóa trả 400 IN_USE
@@ -91,3 +93,67 @@ export interface AdminBookListParams {
 }
 
 export type EntityOption = AuthorBrief | PublisherBrief
+
+// ===== Đơn hàng, người dùng, đánh giá (mục 10.2) =====
+
+// Người dùng rút gọn gắn vào đơn hàng và đánh giá
+export interface UserBrief {
+  id: number
+  email: string
+  full_name: string
+}
+
+// Dòng đơn: định dạng lịch sử đơn (mục 7) thêm người nhận và chủ đơn
+export interface AdminOrder extends OrderListItem {
+  recipient_name: string
+  recipient_phone: string
+  user: UserBrief
+}
+
+// Chi tiết đơn (snapshot lúc đặt) kèm chủ đơn; cũng là kết quả của PATCH .../status
+export interface AdminOrderDetail extends OrderDetail {
+  user: UserBrief
+}
+
+// from, to: YYYY-MM-DD theo giờ Việt Nam, tính cả hai đầu; gửi một hoặc cả hai
+export interface AdminOrderListParams {
+  search?: string
+  status?: string
+  from?: string
+  to?: string
+  page?: number
+}
+
+export interface AdminUser {
+  id: number
+  email: string
+  full_name: string
+  phone: string
+  role: Role
+  is_active: boolean
+  date_joined: string
+}
+
+export interface AdminUserListParams {
+  search?: string
+  role?: string
+  is_active?: string
+  page?: number
+}
+
+export interface AdminReview {
+  id: number
+  rating: number
+  comment: string
+  is_visible: boolean
+  created_at: string
+  updated_at: string
+  user: UserBrief
+  book: { id: number; title: string; slug: string }
+}
+
+export interface AdminReviewListParams {
+  is_visible?: string
+  book?: string
+  page?: number
+}

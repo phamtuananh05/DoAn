@@ -1,5 +1,14 @@
 import { createBrowserRouter, type RouteObject } from 'react-router'
-import { AdminBookFormPage, AdminBooksPage, AdminHomePage, TaxonomyAdminPage } from './admin/lazyPages'
+import {
+  AdminBookFormPage,
+  AdminBooksPage,
+  AdminHomePage,
+  AdminOrderDetailPage,
+  AdminOrdersPage,
+  AdminReviewsPage,
+  AdminUsersPage,
+  TaxonomyAdminPage,
+} from './admin/lazyPages'
 import { AdminLayout } from './components/AdminLayout'
 import { AccountPage } from './pages/AccountPage'
 import { CustomerLayout } from './components/CustomerLayout'
@@ -63,6 +72,10 @@ export const routes: RouteObject[] = [
               { path: 'categories', element: <TaxonomyAdminPage key="categories" kind="categories" /> },
               { path: 'authors', element: <TaxonomyAdminPage key="authors" kind="authors" /> },
               { path: 'publishers', element: <TaxonomyAdminPage key="publishers" kind="publishers" /> },
+              { path: 'orders', element: <AdminOrdersPage /> },
+              { path: 'orders/:code', element: <AdminOrderDetailPage /> },
+              { path: 'users', element: <AdminUsersPage /> },
+              { path: 'reviews', element: <AdminReviewsPage /> },
               { path: '*', element: <NotFoundPage /> },
             ],
           },
