@@ -152,6 +152,7 @@ Các quy tắc dưới đây dễ làm sai và ảnh hưởng lớn. Luôn kiể
 - Tên biến, hàm, lớp, bảng, trường: **tiếng Anh**.
 - Chú thích trong code và thông báo commit: **tiếng Việt**.
 - Mọi nội dung hiển thị cho người dùng (giao diện, thông báo lỗi `message`): **tiếng Việt**.
+- Claude luôn trả lời và đặt câu hỏi cho người dùng bằng **tiếng Việt**.
 - Tiền tệ là số nguyên VNĐ; hiển thị dạng `86.000đ`.
 - Không đưa mật khẩu, khóa bí mật vào code; dùng biến môi trường và cập nhật `.env.example`.
 
@@ -165,6 +166,7 @@ Các quy tắc dưới đây dễ làm sai và ảnh hưởng lớn. Luôn kiể
 - Kiểu dữ liệu trả về từ API khai báo trong `src/types/`.
 - Mọi lời gọi API đi qua `src/api/`, không gọi Axios trực tiếp trong component.
 - Giao diện responsive, kiểm tra trên màn hình điện thoại.
+- **Token giao diện:** màu sắc, phông chữ, bo góc khai báo tập trung trong `src/index.css` (khối `@theme` của Tailwind v4) bằng tên theo vai trò (`primary`, `primary-hover`, `primary-soft`, `surface`, `text`, `text-muted`, `price`, `rating`, `border`, `danger`, `success`...; bo góc `rounded-card`, `rounded-control`). Component chỉ dùng các tên này (`bg-primary`, `text-price`, `border-border`...), không dùng trực tiếp tên bảng màu (`emerald-700`, `stone-200`...) hay `rounded-xl`, `rounded-lg`. Đổi giao diện chỉ cần sửa một chỗ. Định hướng giao diện chung: `docs/ke-hoach-B11.md` mục 1.
 
 ## Ngoài phạm vi (không làm)
 

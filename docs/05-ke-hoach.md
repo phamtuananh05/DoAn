@@ -167,17 +167,18 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
 - [ ] **B11. Giao diện khách hàng**
   - Trang chủ (tạm hiển thị sách mới), danh sách và bộ lọc, chi tiết sách, giỏ hàng, thanh toán, đơn hàng, yêu thích, tài khoản, đăng ký; hoàn thiện giao diện trang đăng nhập (B10 đã có bản tối giản).
   - Trang có dữ liệu cá nhân hóa (trang chủ, chi tiết sách, gợi ý) chỉ gọi API khi `status` của `AuthProvider` khác `'loading'`, để request có token ngay lần đầu.
-  - Trang cần đăng nhập (giỏ hàng, thanh toán, đơn hàng, yêu thích, tài khoản) đặt dưới `RequireAuth`.
+  - Trang cần đăng nhập (thanh toán, đơn hàng, yêu thích, tài khoản) đặt dưới `RequireAuth`. Trang giỏ hàng công khai (BR03): khách vãng lai đọc giỏ trong `localStorage`, bấm "Đặt hàng" thì chuyển đến trang đăng nhập (BR05).
   - Ô tìm kiếm đơn giản dùng `GET /api/books?q=` (B20 thay bằng ô tìm kiếm 4 trạng thái).
   - Trang thanh toán tự điền sẵn thông tin nhận hàng từ `/api/checkout/summary`; giỏ hiển thị sách không còn bán (`is_available`, `stock`).
   - Nút "Đặt hàng" bị tắt trong lúc gửi request; nhận `CART_EMPTY` ngay sau một lần đặt thành công thì bỏ qua. Đơn hàng có `book_slug = null` thì hiển thị tên sách không có liên kết.
-  - Hộp chọn thể loại quan tâm ở lần truy cập đầu (có nút "Bỏ qua").
+  - Hộp chọn thể loại quan tâm ở lần truy cập đầu của khách vãng lai (có nút "Bỏ qua", không hiện lại); khách hàng đổi thể loại ở trang tài khoản.
   - **Chống XSS:** bình luận đánh giá và mọi nội dung người dùng nhập (ghi chú đơn hàng, họ tên, địa chỉ...) hiển thị dạng văn bản thường, **không dùng `dangerouslySetInnerHTML`**.
   - Đăng ký gửi kèm `preferred_category_ids` từ `localStorage`. Đăng ký thành công (API không cấp token) thì frontend tự gọi `POST /api/auth/login` bằng email, mật khẩu vừa nhập, rồi chạy luồng sau đăng nhập như bình thường (gộp giỏ hàng khách vãng lai); người dùng không phải nhập lại.
   - Nhận 429 `TOO_MANY_REQUESTS` ở đăng nhập, đăng ký: hiển thị thông báo chờ theo `details.retry_after`.
   - *Tài liệu:* `01-yeu-cau.md` mục 3.1, 3.2.
   - *Test frontend:* hộp chọn thể loại (lưu, bỏ qua, không hiện lại); chặn khách vãng lai đặt hàng và yêu thích.
   - *Tiêu chí:* đi trọn luồng xem sách → thêm giỏ → đăng nhập → đặt hàng → xem đơn → hủy đơn; hiển thị tốt trên điện thoại.
+  - *Chia bốn phần* (kế hoạch chi tiết và định hướng giao diện chung ở `docs/ke-hoach-B11.md`, giữ đến hết B12): **B11a** (giao diện chung, đăng nhập, đăng ký, hộp chọn thể loại), **B11b** (danh mục, chi tiết sách, đánh giá, thêm giỏ, nút yêu thích), **B11c** (giỏ hàng, thanh toán, đơn hàng), **B11d** (yêu thích, tài khoản, kiểm tra toàn luồng); mỗi phần một nhật ký `nhat-ky/B11x.md`.
 
 - [ ] **B12. Giao diện quản trị**
   - Bảng điều khiển thống kê (biểu đồ doanh thu, sách bán chạy, đơn theo trạng thái).
