@@ -161,6 +161,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - *Tài liệu:* `03-api.md` mục 1.2.
   - *Test frontend:* Interceptor (refresh một lần cho nhiều request, refresh lỗi thì đăng xuất); giỏ hàng khách vãng lai; gộp giỏ.
   - *Tiêu chí:* access token hết hạn thì tự làm mới mà người dùng không thấy lỗi; tải lại trang vẫn giữ đăng nhập; không có token nào trong `localStorage`.
+  - *Chia hai phần* (kế hoạch chi tiết: `ke-hoach-B10.md`): **B10a** (Vitest, kiểu TypeScript dùng chung, Axios Interceptor, `localStorage` khách vãng lai), nhật ký `nhat-ky/B10a.md`; **B10b** (router, layout, `AuthProvider` khôi phục phiên, phân quyền route, trang đăng nhập tối giản, luồng sau đăng nhập), nhật ký `nhat-ky/B10b.md`.
 
 - [ ] **B11. Giao diện khách hàng**
   - Trang chủ (tạm hiển thị sách mới), danh sách và bộ lọc, chi tiết sách, giỏ hàng, thanh toán, đơn hàng, yêu thích, tài khoản, đăng ký, đăng nhập.

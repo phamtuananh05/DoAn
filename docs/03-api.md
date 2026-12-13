@@ -29,7 +29,7 @@
   - Nếu nhiều request cùng nhận 401, chỉ gọi refresh **một lần**; các request còn lại chờ và gửi lại sau khi có token mới.
   - Nếu refresh thất bại (refresh token hết hạn hoặc bị vô hiệu hóa): xóa access token trong bộ nhớ, chuyển về trang đăng nhập.
   - **Khi tải lại trang** (access token trong bộ nhớ bị mất): ứng dụng gọi `POST /api/auth/refresh` một lần lúc khởi động để khôi phục phiên đăng nhập. Thất bại thì coi là khách vãng lai.
-  - Nhận 403 `ACCOUNT_LOCKED` ở bất kỳ request nào: xóa access token, đăng xuất và thông báo tài khoản bị khóa.
+  - Nhận 403 `ACCOUNT_LOCKED` ở bất kỳ request nào (kể cả `/api/auth/refresh`): xóa access token, đăng xuất và thông báo tài khoản bị khóa. Riêng `/api/auth/login`: người dùng chưa có phiên nên form đăng nhập tự hiển thị thông báo, không xử lý chung.
 - **Tài khoản bị khóa (BR02):**
   - Mỗi request có token đều kiểm tra `is_active` của người dùng. Tài khoản bị khóa: mọi API cần đăng nhập và cả `/api/auth/refresh` đều trả **403 `ACCOUNT_LOCKED`** (kể cả khi access token còn hạn).
   - Khi quản trị viên khóa tài khoản: blacklist **toàn bộ** refresh token của người đó.
