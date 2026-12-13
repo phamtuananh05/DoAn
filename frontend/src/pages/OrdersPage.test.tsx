@@ -7,7 +7,7 @@ import { cancelOrder, getOrder, getOrders } from '../api/orders'
 import { resetBootstrapSession } from '../auth/bootstrap'
 import { setGuestPreferences } from '../lib/guestStorage'
 import { apiError, makeOrder, makeOrderItem, makeUser, paginated, renderApp } from '../test/utils'
-import type { OrderListItem } from '../types/order'
+import type { OrderListItem, OrderStatus } from '../types/order'
 
 vi.mock('../api/auth')
 vi.mock('../api/cart')
@@ -170,6 +170,37 @@ describe('chi tiết đơn hàng', () => {
     expect(await screen.findByText('Đã xác nhận')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Hủy đơn' })).not.toBeInTheDocument()
   })
+
+  it('đơn hoàn thành: mỗi sách còn bán có nút "Đánh giá" tới khối đánh giá; sách đã ẩn không có', async () => {
+    vi.mocked(getOrder).mockResolvedValue(
+      makeOrder({
+        status: 'completed',
+        completed_at: '2027-01-18T03:00:00Z',
+        items: [
+          makeOrderItem(),
+          makeOrderItem({ book_id: 9, book_title: 'Sách Đã Ẩn', book_slug: null, quantity: 1, line_total: 50000 }),
+        ],
+      }),
+    )
+    renderApp(`/orders/${CODE}`)
+
+    const reviewLink = await screen.findByRole('link', { name: 'Đánh giá Đắc Nhân Tâm' })
+    expect(reviewLink).toHaveAttribute('href', '/books/dac-nhan-tam#danh-gia')
+    expect(reviewLink).toHaveTextContent('Đánh giá')
+    expect(screen.queryByRole('link', { name: 'Đánh giá Sách Đã Ẩn' })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('link', { name: /^Đánh giá/ })).toHaveLength(1)
+  })
+
+  it.each<OrderStatus>(['pending', 'confirmed', 'shipping', 'cancelled'])(
+    'đơn %s không có nút "Đánh giá"',
+    async (status) => {
+      vi.mocked(getOrder).mockResolvedValue(makeOrder({ status }))
+      renderApp(`/orders/${CODE}`)
+
+      expect(await screen.findByRole('link', { name: 'Đắc Nhân Tâm' })).toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: /^Đánh giá/ })).not.toBeInTheDocument()
+    },
+  )
 
   it('mã đơn không tồn tại hoặc của người khác (404): "Không tìm thấy đơn hàng"', async () => {
     vi.mocked(getOrder).mockRejectedValue(apiError(404, 'NOT_FOUND'))

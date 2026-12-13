@@ -30,6 +30,20 @@ function customerItemHref(item: OrderItem): string | null {
   return item.book_slug ? `/books/${item.book_slug}` : null
 }
 
+// Đơn đã hoàn thành: nút "Đánh giá" dẫn tới khối đánh giá của sách (UC15); sách đã ẩn thì không có
+function reviewAction(item: OrderItem) {
+  if (!item.book_slug) return null
+  return (
+    <Link
+      to={`/books/${item.book_slug}#danh-gia`}
+      aria-label={`Đánh giá ${item.book_title}`}
+      className={buttonClasses('secondary', 'sm')}
+    >
+      Đánh giá
+    </Link>
+  )
+}
+
 function OrderView({
   order,
   onCancelled,
@@ -77,6 +91,7 @@ function OrderView({
       <OrderDetailSections
         order={order}
         itemHref={customerItemHref}
+        itemAction={order.status === 'completed' ? reviewAction : undefined}
         actions={
           order.status === 'pending' && (
             <Button variant="secondary" onClick={() => setConfirming(true)} className="w-full">

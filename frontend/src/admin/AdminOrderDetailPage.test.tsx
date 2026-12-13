@@ -73,6 +73,17 @@ describe('chi tiết đơn quản trị', () => {
     expect(screen.getByText('202.000đ')).toBeInTheDocument()
   })
 
+  it('đơn hoàn thành: không có nút "Đánh giá" (chỉ trang khách có)', async () => {
+    vi.mocked(getAdminOrder).mockResolvedValue(makeAdminOrder({ status: 'completed' }))
+    renderApp(`/admin/orders/${CODE}`)
+
+    expect(await screen.findByRole('link', { name: 'Đắc Nhân Tâm' })).toBeInTheDocument()
+    // Thanh bên quản trị có mục "Đánh giá": chỉ xét trong khối sách của đơn
+    const items = screen.getByRole('region', { name: 'Sách đã đặt' })
+    expect(within(items).queryByRole('link', { name: /Đánh giá/ })).not.toBeInTheDocument()
+    expect(within(items).queryByText('Đánh giá')).not.toBeInTheDocument()
+  })
+
   it('xác nhận đơn: gửi confirmed, cập nhật trạng thái và nút', async () => {
     const user = userEvent.setup()
     vi.mocked(getAdminOrder).mockResolvedValue(makeAdminOrder())

@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getMe, refreshSession } from '../api/auth'
 import { addCartItem, getCart } from '../api/cart'
 import { getBook, getBookReviews } from '../api/catalog'
@@ -259,6 +259,39 @@ describe('yêu thích', () => {
 })
 
 describe('đánh giá', () => {
+  describe('liên kết #danh-gia', () => {
+    // jsdom chưa có scrollIntoView: gắn tạm hàm giả, ghi lại phần tử được cuộn tới
+    let scrolledTo: Element[] = []
+    beforeEach(() => {
+      scrolledTo = []
+      Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
+        scrolledTo.push(this)
+      })
+    })
+    afterEach(() => {
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    })
+
+    it('URL có #danh-gia: cuộn tới khối đánh giá (id="danh-gia") sau khi sách tải xong', async () => {
+      loggedInAs('customer')
+      bookIs({ can_review: true })
+      renderApp(`${PATH}#danh-gia`)
+
+      const section = await screen.findByRole('region', { name: /^Đánh giá/ })
+      expect(section).toHaveAttribute('id', 'danh-gia')
+      await waitFor(() => expect(scrolledTo).toEqual([section]))
+    })
+
+    it('URL không có #danh-gia: không cuộn', async () => {
+      guest()
+      bookIs()
+      await openPage()
+
+      expect(await screen.findByText('Chưa có đánh giá nào')).toBeInTheDocument()
+      expect(scrolledTo).toEqual([])
+    })
+  })
+
   it('khách vãng lai thấy danh sách rỗng, không có form', async () => {
     guest()
     bookIs()

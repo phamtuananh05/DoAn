@@ -164,6 +164,8 @@ function MyReviewBox({ review, slug, onSaved }: { review: MyReview; slug: string
 
 // ---------- Cả mục đánh giá ----------
 
+export const REVIEW_SECTION_ID = 'danh-gia'
+
 export function ReviewSection({ book, onReviewSaved }: { book: BookDetail; onReviewSaved: () => void }) {
   const { user } = useAuth()
   const [page, setPage] = useState(1)
@@ -182,7 +184,9 @@ export function ReviewSection({ book, onReviewSaved }: { book: BookDetail; onRev
   const totalPages = reviews.data ? Math.max(1, Math.ceil(reviews.data.count / REVIEW_PAGE_SIZE)) : 1
 
   return (
-    <section aria-labelledby="reviews-heading" className="flex flex-col gap-4">
+    // Đích của liên kết /books/<slug>#danh-gia (nút "Đánh giá" trong đơn hàng);
+    // scroll-mt chừa chỗ cho header dính (hai hàng trên điện thoại)
+    <section id={REVIEW_SECTION_ID} aria-labelledby="reviews-heading" className="flex scroll-mt-36 flex-col gap-4 md:scroll-mt-24">
       <div className="flex flex-wrap items-center gap-3">
         <h2 id="reviews-heading" className="text-lg font-semibold text-text">
           Đánh giá ({book.rating_count})

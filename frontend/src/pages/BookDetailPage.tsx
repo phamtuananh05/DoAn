@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { getBook } from '../api/catalog'
 import { getApiError } from '../api/errors'
@@ -8,7 +8,7 @@ import { BookCover } from '../components/books/BookCover'
 import { Price } from '../components/books/Price'
 import { QuantityStepper } from '../components/books/QuantityStepper'
 import { RatingStars } from '../components/books/RatingStars'
-import { ReviewSection } from '../components/books/ReviewSection'
+import { REVIEW_SECTION_ID, ReviewSection } from '../components/books/ReviewSection'
 import { CartIcon, HeartIcon } from '../components/icons'
 import { Alert } from '../components/ui/Alert'
 import { Button } from '../components/ui/Button'
@@ -142,6 +142,17 @@ function BookDetailView({ slug }: { slug: string }) {
     (updater: (prev: BookDetail) => BookDetail) => setData((prev) => (prev ? updater(prev) : prev)),
     [setData],
   )
+
+  // URL có #danh-gia (từ nút "Đánh giá" trong đơn hàng): cuộn tới khối đánh giá khi sách đã tải xong.
+  // Chỉ cuộn một lần, không cuộn lại khi tải lại sách sau lúc gửi đánh giá.
+  const { hash } = useLocation()
+  const loaded = book.data !== null
+  const scrolledRef = useRef(false)
+  useEffect(() => {
+    if (!loaded || scrolledRef.current || hash !== `#${REVIEW_SECTION_ID}`) return
+    scrolledRef.current = true
+    document.getElementById(REVIEW_SECTION_ID)?.scrollIntoView?.({ block: 'start' })
+  }, [loaded, hash])
 
   if (!book.data) {
     if (getApiError(book.error)?.status === 404) return <NotFoundPage />

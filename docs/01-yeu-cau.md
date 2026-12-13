@@ -38,7 +38,7 @@ Website bán sách trực tuyến có cơ chế gợi ý sách cá nhân hóa, k
 | UC12 | Quản lý sách yêu thích | Thêm, xóa, xem danh sách yêu thích |
 | UC13 | Đặt hàng | Xác nhận giỏ hàng, nhập thông tin nhận hàng, đặt hàng (thanh toán COD) |
 | UC14 | Quản lý đơn hàng | Xem lịch sử, chi tiết, trạng thái đơn; hủy đơn |
-| UC15 | Đánh giá sách | Chấm sao (1–5) và nhận xét sách đã mua |
+| UC15 | Đánh giá sách | Chấm sao (1–5) và nhận xét sách đã mua; vào từ trang chi tiết sách hoặc nút "Đánh giá" ở đơn đã hoàn thành |
 | UC16 | Xem gợi ý cá nhân hóa | Gợi ý dựa trên sở thích và hành vi |
 
 ### 3.3. Quản trị viên

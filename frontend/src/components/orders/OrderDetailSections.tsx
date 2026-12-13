@@ -10,7 +10,10 @@ import { BookCover } from '../books/BookCover'
 // Đường dẫn của dòng sách; null thì hiện tên không có liên kết
 export type OrderItemHref = (item: OrderItem) => string | null
 
-function OrderItemRow({ item, href }: { item: OrderItem; href: string | null }) {
+// Thao tác thêm dưới mỗi dòng sách (ví dụ nút "Đánh giá" ở trang khách); null thì không có
+export type OrderItemAction = (item: OrderItem) => ReactNode
+
+function OrderItemRow({ item, href, action }: { item: OrderItem; href: string | null; action: ReactNode }) {
   return (
     <li className="flex gap-3 py-3">
       <div className="w-14 shrink-0">
@@ -27,6 +30,7 @@ function OrderItemRow({ item, href }: { item: OrderItem; href: string | null }) 
         <span className="text-sm text-text-muted">
           {item.quantity} × {formatPrice(item.unit_price)}
         </span>
+        {action && <div className="mt-1">{action}</div>}
       </div>
       <span className="shrink-0 font-medium text-text">{formatPrice(item.line_total)}</span>
     </li>
@@ -57,16 +61,19 @@ export function OrderSection({ id, title, children }: { id: string; title: strin
 /**
  * Bố cục chi tiết đơn: thông tin nhận hàng, sách đã đặt (cột chính), thanh toán (cột phụ).
  * `before` chèn vào đầu cột chính (ví dụ khối "Khách đặt" ở trang quản trị);
- * `actions` đặt dưới khối thanh toán (nút hủy, chuyển trạng thái).
+ * `actions` đặt dưới khối thanh toán (nút hủy, chuyển trạng thái);
+ * `itemAction` thêm thao tác cho từng dòng sách (chỉ trang khách dùng).
  */
 export function OrderDetailSections({
   order,
   itemHref,
+  itemAction,
   before,
   actions,
 }: {
   order: OrderDetail
   itemHref: OrderItemHref
+  itemAction?: OrderItemAction
   before?: ReactNode
   actions?: ReactNode
 }) {
@@ -89,7 +96,7 @@ export function OrderDetailSections({
           </h2>
           <ul className="divide-y divide-border">
             {order.items.map((item) => (
-              <OrderItemRow key={item.book_id} item={item} href={itemHref(item)} />
+              <OrderItemRow key={item.book_id} item={item} href={itemHref(item)} action={itemAction?.(item) ?? null} />
             ))}
           </ul>
         </section>
