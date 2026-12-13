@@ -44,3 +44,21 @@ def record_interaction(user, book, interaction_type: str, value: int | None = No
     if interaction_type == UserInteraction.Type.VIEW and not _should_record_view(user, book):
         return None
     return UserInteraction.objects.create(user=user, book=book, type=interaction_type, value=value)
+
+
+def record_rating(user, book, value: int):
+    """Ghi hoặc cập nhật dòng `rating` duy nhất của cặp (người dùng, sách).
+
+    Tạo đánh giá thì thêm dòng; sửa đánh giá thì cập nhật `value` và `created_at` của dòng
+    đã có (03-api.md mục 1.6). Không ghi cho quản trị viên. Gọi trong transaction đã khóa
+    dòng `users` của người dùng, nên không có hai lần ghi đồng thời cho cùng một cặp.
+    """
+    if user is None or not user.is_authenticated or user.role != user.Role.CUSTOMER:
+        return None
+    interaction, _ = UserInteraction.objects.update_or_create(
+        user=user,
+        book=book,
+        type=UserInteraction.Type.RATING,
+        defaults={"value": value, "created_at": timezone.now()},
+    )
+    return interaction

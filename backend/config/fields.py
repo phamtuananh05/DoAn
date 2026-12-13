@@ -41,3 +41,14 @@ class MoneyField(serializers.Field):
         if amount > self.MAX_VALUE:
             self.fail("max_value")
         return amount
+
+
+class StrictIntegerField(serializers.IntegerField):
+    """Số nguyên thật: từ chối 1.5 và giá trị bool (IntegerField của DRF chấp nhận 1.0, true)."""
+
+    def to_internal_value(self, data):
+        if isinstance(data, bool) or (isinstance(data, float) and not data.is_integer()):
+            self.fail("invalid")
+        if isinstance(data, str) and not data.strip().lstrip("-").isdigit():
+            self.fail("invalid")
+        return super().to_internal_value(data)

@@ -11,7 +11,7 @@ from accounts.factories import AdminFactory, UserFactory
 from catalog.factories import BookFactory
 from interactions.factories import UserInteractionFactory
 from interactions.models import UserInteraction
-from interactions.services import record_interaction, view_dedup_cache_key
+from interactions.services import record_interaction, record_rating, view_dedup_cache_key
 
 pytestmark = pytest.mark.django_db
 
@@ -120,3 +120,37 @@ def test_other_types_not_deduplicated(customer, book, kind):
 def test_rating_records_value(customer, book):
     row = record_interaction(customer, book, "rating", value=4)
     assert (row.type, row.value) == ("rating", 4)
+
+
+# ===== record_rating: mỗi cặp (người dùng, sách) một dòng rating =====
+
+
+def test_record_rating_creates_then_updates_same_row(customer, book):
+    first = record_rating(customer, book, 3)
+    old_time = first.created_at
+
+    second = record_rating(customer, book, 5)
+
+    assert second.id == first.id
+    rows = UserInteraction.objects.filter(user=customer, book=book, type="rating")
+    assert [(r.value, r.created_at > old_time) for r in rows] == [(5, True)]
+
+
+def test_record_rating_separate_per_book_and_user(customer, book):
+    other_book, other_user = BookFactory(), UserFactory()
+    record_rating(customer, book, 3)
+    record_rating(customer, other_book, 4)
+    record_rating(other_user, book, 5)
+    assert UserInteraction.objects.filter(type="rating").count() == 3
+
+
+def test_record_rating_keeps_other_interaction_types(customer, book):
+    UserInteractionFactory(user=customer, book=book, type="purchase")
+    record_rating(customer, book, 2)
+    assert UserInteraction.objects.filter(user=customer, book=book).count() == 2
+
+
+@pytest.mark.parametrize("make_user", [lambda: None, AnonymousUser, AdminFactory])
+def test_record_rating_skips_non_customers(make_user, book):
+    assert record_rating(make_user(), book, 5) is None
+    assert not UserInteraction.objects.filter(type="rating").exists()

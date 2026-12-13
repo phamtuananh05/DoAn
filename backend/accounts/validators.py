@@ -1,6 +1,6 @@
 """Quy tắc kiểm tra dữ liệu dùng chung (03-api.md mục 1.7).
 
-Viết thành hàm để dùng lại cho thông tin nhận hàng khi đặt hàng (B07).
+Viết thành hàm để dùng lại cho thông tin nhận hàng khi đặt hàng (B07), nhận xét đánh giá (B08).
 """
 
 import re
@@ -12,6 +12,7 @@ PASSWORD_MIN_LENGTH = 8
 NAME_MAX_LENGTH = 100
 ADDRESS_MAX_LENGTH = 255
 NOTE_MAX_LENGTH = 500
+REVIEW_COMMENT_MAX_LENGTH = 2000
 
 
 def validate_password_rule(value: str) -> str:
@@ -58,4 +59,12 @@ def validate_order_note(value: str | None) -> str:
     value = (value or "").strip()
     if len(value) > NOTE_MAX_LENGTH:
         raise serializers.ValidationError(f"Ghi chú tối đa {NOTE_MAX_LENGTH} ký tự.")
+    return value
+
+
+def validate_review_comment(value: str | None) -> str:
+    """Nhận xét đánh giá tùy chọn: bỏ khoảng trắng đầu cuối, tối đa 2000 ký tự."""
+    value = (value or "").strip()
+    if len(value) > REVIEW_COMMENT_MAX_LENGTH:
+        raise serializers.ValidationError(f"Nhận xét tối đa {REVIEW_COMMENT_MAX_LENGTH} ký tự.")
     return value

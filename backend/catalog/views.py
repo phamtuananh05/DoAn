@@ -6,11 +6,13 @@ Mọi API công khai nhưng vẫn đọc token nếu có: có token thì cá nh�
 
 from django.contrib.postgres.lookups import Unaccent
 from django.db.models.functions import Lower
+from rest_framework import status
 from rest_framework.generics import ListAPIView
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts.permissions import IsCustomer
 from catalog import services
 from catalog.models import Author, Category, Publisher
 from catalog.serializers import (
@@ -19,11 +21,14 @@ from catalog.serializers import (
     BookListSerializer,
     BookQuerySerializer,
     CategorySerializer,
+    MyReviewSerializer,
     PublisherSerializer,
     ReviewPublicSerializer,
 )
 from interactions.models import UserInteraction
 from interactions.services import record_interaction
+from reviews import services as review_services
+from reviews.serializers import ReviewCreateSerializer
 
 # Sắp xếp theo tên đã bỏ dấu: thứ tự byte mặc định đặt "Tuổi" trước "Tâm"
 BY_NAME = (Lower(Unaccent("name")), "id")
@@ -77,9 +82,23 @@ class BookDetailView(APIView):
 
 
 class BookReviewListView(ListAPIView):
-    permission_classes = [AllowAny]
+    """GET: đánh giá đang hiển thị (🌐). POST: khách hàng tạo đánh giá (👤, 03-api.md mục 8)."""
+
     serializer_class = ReviewPublicSerializer
+
+    def get_permissions(self):
+        if self.request.method == "POST":
+            return [IsAuthenticated(), IsCustomer()]
+        return [AllowAny()]
 
     def get_queryset(self):
         book = services.get_active_book_or_404(self.kwargs["slug"])
         return services.visible_reviews(book)
+
+    def post(self, request, slug):
+        # Sách bị ẩn hoặc không tồn tại → 404, trước khi kiểm tra dữ liệu gửi lên
+        book = services.get_active_book_or_404(slug)
+        serializer = ReviewCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        review = review_services.create_review(request.user, book.id, **serializer.validated_data)
+        return Response(MyReviewSerializer(review).data, status=status.HTTP_201_CREATED)

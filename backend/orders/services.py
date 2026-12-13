@@ -22,7 +22,7 @@ from config.exceptions import ApiError
 from interactions.models import UserInteraction
 from interactions.services import record_interaction
 from orders.models import Order, OrderItem
-from recommendations.services import invalidate_user_recommendations
+from recommendations.services import invalidate_user_recommendations_on_commit
 from shopping.models import CartItem
 from shopping.services import Cart, get_cart
 
@@ -41,11 +41,6 @@ def _next_order_id() -> int:
     with connection.cursor() as cursor:
         cursor.execute("SELECT nextval(pg_get_serial_sequence('orders', 'id'))")
         return cursor.fetchone()[0]
-
-
-def _invalidate_after_commit(user_id: int) -> None:
-    # Xóa sau khi commit: request khác không kịp dựng lại bộ nhớ đệm từ dữ liệu chưa commit
-    transaction.on_commit(lambda: invalidate_user_recommendations(user_id))
 
 
 # ===== Tóm tắt thanh toán =====
@@ -149,7 +144,7 @@ def place_order(
 
     for book in books:
         record_interaction(user, book, UserInteraction.Type.PURCHASE)
-    _invalidate_after_commit(user.pk)
+    invalidate_user_recommendations_on_commit(user.pk)
     return order
 
 
@@ -194,7 +189,7 @@ def cancel_order(order_id: int, *, allowed_statuses: Iterable[str]) -> Order:
         book_id__in=[book_id for book_id in book_ids if book_id not in still_bought],
     ).delete()
 
-    _invalidate_after_commit(user_id)
+    invalidate_user_recommendations_on_commit(user_id)
     return order
 
 

@@ -3,7 +3,11 @@
 import pytest
 from rest_framework.exceptions import ValidationError
 
-from accounts.validators import validate_order_note, validate_shipping_address
+from accounts.validators import (
+    validate_order_note,
+    validate_review_comment,
+    validate_shipping_address,
+)
 
 
 def test_shipping_address_trimmed():
@@ -31,3 +35,16 @@ def test_order_note_too_long():
     assert validate_order_note("A" * 500) == "A" * 500
     with pytest.raises(ValidationError):
         validate_order_note("A" * 501)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"), [(None, ""), ("", ""), ("  Sách hay  ", "Sách hay")]
+)
+def test_review_comment(value, expected):
+    assert validate_review_comment(value) == expected
+
+
+def test_review_comment_too_long():
+    assert validate_review_comment("A" * 2000) == "A" * 2000
+    with pytest.raises(ValidationError):
+        validate_review_comment("A" * 2001)

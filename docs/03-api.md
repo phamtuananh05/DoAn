@@ -141,6 +141,7 @@ Quy tắc này nằm trong **một hàm dùng chung** (ví dụ `orders/services
 | `note` (đơn hàng) | Tùy chọn (`null` hoặc rỗng được), bỏ khoảng trắng đầu cuối, tối đa 500 ký tự |
 | `quantity` | Số nguyên ≥ 1 |
 | `rating` | Số nguyên 1–5 |
+| `comment` (đánh giá) | Tùy chọn (`null` hoặc rỗng được, lưu thành chuỗi rỗng), bỏ khoảng trắng đầu cuối, tối đa 2000 ký tự |
 
 Lỗi kiểm tra trả 400 `VALIDATION_ERROR`, `details` dạng `{ "<tên trường>": ["<thông báo tiếng Việt>"] }`.
 
@@ -393,6 +394,26 @@ Xử lý trong **một transaction**, khóa dòng sách (`select_for_update`) đ
 |---|---|---|---|---|
 | POST | `/api/books/{slug}/reviews` | 👤 | Tạo đánh giá (`rating` 1–5, `comment`). Chỉ khi đã có đơn `completed` chứa sách này (`NOT_PURCHASED`) và chưa đánh giá (`ALREADY_REVIEWED`) (BR11). Ghi `rating`, cập nhật `avg_rating`, `rating_count`, xóa bộ nhớ đệm gợi ý | UC15 |
 | PATCH | `/api/reviews/{id}` | 👤 | Sửa đánh giá của chính mình. Cập nhật dòng `rating` đã có trong `user_interactions`, cập nhật `avg_rating`, xóa bộ nhớ đệm gợi ý | UC15 |
+
+- **Kết quả:** tạo trả 201, sửa trả 200. Body có cùng định dạng `my_review` ở mục 3: `{id, rating, comment, is_visible, created_at, updated_at}`.
+- **Tạo đánh giá, thứ tự báo lỗi:**
+  1. Sách bị ẩn hoặc không tồn tại → 404 `NOT_FOUND`.
+  2. Dữ liệu sai → 400 `VALIDATION_ERROR`.
+  3. Chưa có đơn `completed` của chính mình chứa sách → `NOT_PURCHASED`.
+  4. Đã đánh giá sách này, kể cả khi đánh giá đang bị ẩn → `ALREADY_REVIEWED`.
+- **Sửa đánh giá:**
+  - Gửi `rating`, `comment` hoặc cả hai. Không gửi trường nào → 400 `VALIDATION_ERROR`.
+  - Đánh giá của người khác, `id` không tồn tại, hoặc sách đã bị ẩn → 404 `NOT_FOUND`.
+  - Không đổi được `is_visible`: đánh giá đang bị quản trị viên ẩn vẫn bị ẩn sau khi sửa (dòng `rating` vẫn được cập nhật).
+  - Mỗi lần sửa thành công, dòng `rating` được cập nhật `value` và `created_at`.
+- **`avg_rating`, `rating_count`:**
+  - Luôn tính lại từ các đánh giá `is_visible = TRUE` (hàm `reviews/services.py::recalculate_book_rating`, dùng cả khi quản trị viên ẩn, hiện đánh giá ở mục 10.2).
+  - `avg_rating` làm tròn nửa lên một chữ số thập phân (4.25 → 4.3).
+  - Không làm đổi `books.updated_at`.
+- **Đồng thời:**
+  - Khóa dòng `users` rồi dòng `books`, khớp thứ tự chung `users` → `orders` → `books` (mục 7).
+  - Hai người đánh giá cùng một sách cùng lúc thì lần lượt tính lại điểm, không mất đánh giá nào.
+  - Một người gửi hai lần cùng lúc thì lần sau nhận `ALREADY_REVIEWED`.
 
 ## 9. Gợi ý
 
