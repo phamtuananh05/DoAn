@@ -30,6 +30,10 @@
   - Nếu refresh thất bại (refresh token hết hạn hoặc bị vô hiệu hóa): xóa access token trong bộ nhớ, chuyển về trang đăng nhập.
   - **Khi tải lại trang** (access token trong bộ nhớ bị mất): ứng dụng gọi `POST /api/auth/refresh` một lần lúc khởi động để khôi phục phiên đăng nhập. Thất bại thì coi là khách vãng lai.
   - Nhận 403 `ACCOUNT_LOCKED` ở bất kỳ request nào (kể cả `/api/auth/refresh`): xóa access token, đăng xuất và thông báo tài khoản bị khóa. Riêng `/api/auth/login`: người dùng chưa có phiên nên form đăng nhập tự hiển thị thông báo, không xử lý chung.
+- **Luồng sau đăng nhập (frontend):** chỉ với `role = customer` (hai API dưới là 👤). Hai việc độc lập; lỗi không chặn đăng nhập:
+  1. Giỏ khách vãng lai không rỗng → `POST /api/cart/merge`; thành công thì xóa giỏ trong `localStorage`, lỗi thì giữ lại.
+  2. Có thể loại quan tâm trong `localStorage` → `GET /api/me/preferred-categories`; tài khoản chưa có thể loại nào thì lọc id theo `GET /api/categories` (PUT trả 400 nếu có id không tồn tại) rồi `PUT /api/me/preferred-categories` (BR13). Dữ liệu `localStorage` giữ nguyên.
+  - Đăng ký dùng lại luồng này sau khi tự đăng nhập (bước 2 thấy tài khoản đã có thể loại nên không `PUT`).
 - **Tài khoản bị khóa (BR02):**
   - Mỗi request có token đều kiểm tra `is_active` của người dùng. Tài khoản bị khóa: mọi API cần đăng nhập và cả `/api/auth/refresh` đều trả **403 `ACCOUNT_LOCKED`** (kể cả khi access token còn hạn).
   - Khi quản trị viên khóa tài khoản: blacklist **toàn bộ** refresh token của người đó.

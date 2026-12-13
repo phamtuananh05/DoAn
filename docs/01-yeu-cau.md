@@ -96,7 +96,7 @@ Chi tiết chuyển trạng thái: `03-api.md` mục 10.2.
 - **BR12:** Không xóa sách, chỉ ẩn (`is_active = FALSE`). Sách bị ẩn không hiển thị và không được gợi ý.
 
 ### Gợi ý
-- **BR13:** Thể loại quan tâm của khách vãng lai lưu trên trình duyệt và được chuyển vào tài khoản khi đăng ký.
+- **BR13:** Thể loại quan tâm của khách vãng lai lưu trên trình duyệt và được chuyển vào tài khoản khi đăng ký. Khi đăng nhập, nếu tài khoản khách hàng chưa có thể loại quan tâm thì thể loại đang lưu trên trình duyệt cũng được chuyển vào tài khoản.
 - **BR14:** Hành vi được ghi nhận vào CSDL đối với khách hàng đã đăng nhập (không ghi hành vi của tài khoản quản trị). Lịch sử tìm kiếm của khách vãng lai lưu trên trình duyệt.
 - **BR15:** Không gợi ý sách đã mua, sách bị ẩn hoặc hết hàng. Ở trang giỏ hàng, không gợi ý sách đã có trong giỏ.
 - **BR16:** Khi không đủ dữ liệu để gợi ý, hệ thống hiển thị sách bán chạy và sách được đánh giá cao.

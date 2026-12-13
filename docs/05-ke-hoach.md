@@ -151,20 +151,23 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
 
 ### Giai đoạn 2. Frontend nghiệp vụ
 
-- [ ] **B10. Nền tảng frontend**
+- [x] **B10. Nền tảng frontend**
   - Router, layout chung, phân tách khu vực khách hàng và quản trị (`/admin/*` chỉ cho `role = admin`).
   - Axios Interceptor theo `03-api.md` mục 1.2: access token trong bộ nhớ, `withCredentials`, header `X-Requested-With`, tự refresh **một lần** khi nhiều request cùng nhận 401 `TOKEN_INVALID` (chỉ mã này mới gọi refresh), refresh lỗi thì về trang đăng nhập.
   - Khôi phục phiên khi tải lại trang bằng cách gọi refresh lúc khởi động.
   - `localStorage` chỉ dùng cho giỏ hàng, thể loại quan tâm, lịch sử tìm kiếm của khách vãng lai.
-  - Gộp giỏ hàng sau khi đăng nhập.
+  - Luồng sau đăng nhập (`03-api.md` mục 1.2): gộp giỏ hàng; chuyển thể loại quan tâm khi tài khoản chưa có (BR13).
+  - Trang đăng nhập tối giản (đủ kiểm tra tiêu chí); B11 hoàn thiện giao diện.
   - Cấu hình `Vitest`, `React Testing Library`.
-  - *Tài liệu:* `03-api.md` mục 1.2.
+  - *Tài liệu:* `03-api.md` mục 1.2; `01-yeu-cau.md` BR13.
   - *Test frontend:* Interceptor (refresh một lần cho nhiều request, refresh lỗi thì đăng xuất); giỏ hàng khách vãng lai; gộp giỏ.
   - *Tiêu chí:* access token hết hạn thì tự làm mới mà người dùng không thấy lỗi; tải lại trang vẫn giữ đăng nhập; không có token nào trong `localStorage`.
-  - *Chia hai phần* (kế hoạch chi tiết: `ke-hoach-B10.md`): **B10a** (Vitest, kiểu TypeScript dùng chung, Axios Interceptor, `localStorage` khách vãng lai), nhật ký `nhat-ky/B10a.md`; **B10b** (router, layout, `AuthProvider` khôi phục phiên, phân quyền route, trang đăng nhập tối giản, luồng sau đăng nhập), nhật ký `nhat-ky/B10b.md`.
+  - *Chia hai phần:* **B10a** (Vitest, kiểu TypeScript dùng chung, Axios Interceptor, `localStorage` khách vãng lai), nhật ký `nhat-ky/B10a.md`; **B10b** (router, layout, `AuthProvider` khôi phục phiên, phân quyền route, trang đăng nhập tối giản, luồng sau đăng nhập), nhật ký `nhat-ky/B10b.md`.
 
 - [ ] **B11. Giao diện khách hàng**
-  - Trang chủ (tạm hiển thị sách mới), danh sách và bộ lọc, chi tiết sách, giỏ hàng, thanh toán, đơn hàng, yêu thích, tài khoản, đăng ký, đăng nhập.
+  - Trang chủ (tạm hiển thị sách mới), danh sách và bộ lọc, chi tiết sách, giỏ hàng, thanh toán, đơn hàng, yêu thích, tài khoản, đăng ký; hoàn thiện giao diện trang đăng nhập (B10 đã có bản tối giản).
+  - Trang có dữ liệu cá nhân hóa (trang chủ, chi tiết sách, gợi ý) chỉ gọi API khi `status` của `AuthProvider` khác `'loading'`, để request có token ngay lần đầu.
+  - Trang cần đăng nhập (giỏ hàng, thanh toán, đơn hàng, yêu thích, tài khoản) đặt dưới `RequireAuth`.
   - Ô tìm kiếm đơn giản dùng `GET /api/books?q=` (B20 thay bằng ô tìm kiếm 4 trạng thái).
   - Trang thanh toán tự điền sẵn thông tin nhận hàng từ `/api/checkout/summary`; giỏ hiển thị sách không còn bán (`is_available`, `stock`).
   - Nút "Đặt hàng" bị tắt trong lúc gửi request; nhận `CART_EMPTY` ngay sau một lần đặt thành công thì bỏ qua. Đơn hàng có `book_slug = null` thì hiển thị tên sách không có liên kết.

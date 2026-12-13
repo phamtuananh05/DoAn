@@ -1,0 +1,72 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { login as apiLogin, logout as apiLogout } from '../api/auth'
+import { onAuthEvent, type AuthEvent } from '../api/authEvents'
+import type { LoginPayload, User } from '../types/auth'
+import { runAfterLogin } from './afterLogin'
+import { AuthContext, type AuthContextValue, type AuthStatus } from './AuthContext'
+import { bootstrapSession } from './bootstrap'
+
+interface AuthState {
+  status: AuthStatus
+  user: User | null
+  notice: AuthEvent | null
+}
+
+const GUEST: AuthState = { status: 'guest', user: null, notice: null }
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<AuthState>({ status: 'loading', user: null, notice: null })
+  // Tăng mỗi khi phiên thay đổi (đăng nhập, đăng xuất, hết phiên) để kết quả khôi phục phiên
+  // về muộn không ghi đè trạng thái mới hơn
+  const sessionVersion = useRef(0)
+
+  // Interceptor báo hết phiên hoặc tài khoản bị khóa: về khách vãng lai.
+  // Chuyển trang do AuthEventsListener (bên trong router) đảm nhận.
+  // Đăng ký trước khi khôi phục phiên để không lỡ ACCOUNT_LOCKED từ lần refresh đầu tiên.
+  useEffect(
+    () =>
+      onAuthEvent((event) => {
+        sessionVersion.current += 1
+        setState({ ...GUEST, notice: event })
+      }),
+    [],
+  )
+
+  useEffect(() => {
+    const version = sessionVersion.current
+    void bootstrapSession().then((user) => {
+      if (sessionVersion.current !== version) return
+      setState((prev) => (user ? { status: 'authenticated', user, notice: null } : { ...GUEST, notice: prev.notice }))
+    })
+  }, [])
+
+  const login = useCallback(async (payload: LoginPayload): Promise<User> => {
+    const { user } = await apiLogin(payload)
+    sessionVersion.current += 1
+    // Chờ gộp giỏ, chuyển thể loại xong mới báo đã đăng nhập để các trang đọc dữ liệu mới
+    await runAfterLogin(user)
+    setState({ status: 'authenticated', user, notice: null })
+    return user
+  }, [])
+
+  const logout = useCallback(async (): Promise<void> => {
+    sessionVersion.current += 1
+    try {
+      await apiLogout()
+    } catch {
+      // Phía trình duyệt vẫn đăng xuất (token đã bị xóa trong apiLogout)
+    }
+    setState(GUEST)
+  }, [])
+
+  const clearNotice = useCallback(() => {
+    setState((prev) => (prev.notice ? { ...prev, notice: null } : prev))
+  }, [])
+
+  const value = useMemo<AuthContextValue>(
+    () => ({ ...state, login, logout, clearNotice }),
+    [state, login, logout, clearNotice],
+  )
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+}

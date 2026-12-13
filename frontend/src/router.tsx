@@ -1,0 +1,44 @@
+import { createBrowserRouter, type RouteObject } from 'react-router'
+import { AdminHomePage } from './admin/AdminHomePage'
+import { AdminLayout } from './components/AdminLayout'
+import { CustomerLayout } from './components/CustomerLayout'
+import { RequireAdmin } from './components/RequireAdmin'
+import { RootLayout } from './components/RootLayout'
+import { HomePage } from './pages/HomePage'
+import { LoginPage } from './pages/LoginPage'
+import { NotFoundPage } from './pages/NotFoundPage'
+
+// Khu khách hàng và khu quản trị tách riêng; B11/B12 thêm trang vào hai nhánh này.
+// Trang cần đăng nhập của khách hàng (B11) đặt dưới <RequireAuth />.
+export const routes: RouteObject[] = [
+  {
+    element: <RootLayout />,
+    children: [
+      {
+        element: <CustomerLayout />,
+        children: [
+          { index: true, element: <HomePage /> },
+          { path: 'login', element: <LoginPage /> },
+          { path: '*', element: <NotFoundPage /> },
+        ],
+      },
+      {
+        path: 'admin',
+        element: <RequireAdmin />,
+        children: [
+          {
+            element: <AdminLayout />,
+            children: [
+              { index: true, element: <AdminHomePage /> },
+              { path: '*', element: <NotFoundPage /> },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+]
+
+export function createAppRouter() {
+  return createBrowserRouter(routes)
+}
