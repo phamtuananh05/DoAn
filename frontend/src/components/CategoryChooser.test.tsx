@@ -72,9 +72,10 @@ describe('hộp chọn thể loại quan tâm', () => {
     first.unmount()
     vi.mocked(getCategories).mockClear()
 
-    // Tải lại trang
+    // Tải lại trang. Dùng trang không tự tải thể loại (trang chủ có lối tắt thể loại)
+    // để chỉ kiểm tra hộp chọn.
     resetBootstrapSession()
-    renderApp('/')
+    renderApp('/khong-ton-tai')
 
     expect(await screen.findByRole('link', { name: 'Đăng nhập' })).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -84,9 +85,10 @@ describe('hộp chọn thể loại quan tâm', () => {
   it('khách hàng đã đăng nhập không thấy hộp chọn', async () => {
     vi.mocked(refreshSession).mockResolvedValue('token')
     vi.mocked(getMe).mockResolvedValue(makeUser('customer'))
-    renderApp('/')
+    // Trang không tự tải thể loại, để chỉ kiểm tra hộp chọn
+    renderApp('/khong-ton-tai')
 
-    expect(await screen.findByText('Xin chào, Nguyễn An.')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /^Tài khoản/ })).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(getCategories).not.toHaveBeenCalled()
   })

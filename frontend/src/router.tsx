@@ -4,6 +4,8 @@ import { AdminLayout } from './components/AdminLayout'
 import { CustomerLayout } from './components/CustomerLayout'
 import { RequireAdmin } from './components/RequireAdmin'
 import { RootLayout } from './components/RootLayout'
+import { BookDetailPage } from './pages/BookDetailPage'
+import { BooksPage } from './pages/BooksPage'
 import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
@@ -19,6 +21,8 @@ export const routes: RouteObject[] = [
         element: <CustomerLayout />,
         children: [
           { index: true, element: <HomePage /> },
+          { path: 'books', element: <BooksPage /> },
+          { path: 'books/:slug', element: <BookDetailPage /> },
           { path: 'login', element: <LoginPage /> },
           { path: 'register', element: <RegisterPage /> },
           { path: '*', element: <NotFoundPage /> },

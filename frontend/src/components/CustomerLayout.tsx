@@ -2,7 +2,8 @@ import { Link, Outlet, useLocation } from 'react-router'
 import { useAuth } from '../hooks/useAuth'
 import { AccountMenu } from './AccountMenu'
 import { CategoryChooser } from './CategoryChooser'
-import { BookIcon } from './icons'
+import { useCart } from '../hooks/useCart'
+import { BookIcon, CartIcon } from './icons'
 import { SearchBox } from './SearchBox'
 import { buttonClasses } from './ui/buttonClasses'
 
@@ -16,8 +17,31 @@ function authLink(path: '/login' | '/register', pathname: string, search: string
   return current === '/' ? path : `${path}?next=${encodeURIComponent(current)}`
 }
 
+// Biểu tượng giỏ hàng kèm huy hiệu số đầu sách; tài khoản quản trị không dùng giỏ
+function CartLink() {
+  const { count } = useCart()
+  const label = count > 0 ? `Giỏ hàng (${count} sách)` : 'Giỏ hàng'
+  return (
+    <Link
+      to="/cart"
+      aria-label={label}
+      className="relative flex h-10 w-10 items-center justify-center rounded-control text-text hover:bg-surface-muted"
+    >
+      <CartIcon width={22} height={22} />
+      {count > 0 && (
+        <span
+          aria-hidden="true"
+          className="absolute top-0.5 right-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-price px-1 text-xs font-semibold text-on-primary"
+        >
+          {count > 99 ? '99+' : count}
+        </span>
+      )}
+    </Link>
+  )
+}
+
 export function CustomerLayout() {
-  const { status } = useAuth()
+  const { status, user } = useAuth()
   const { pathname, search } = useLocation()
 
   return (
@@ -30,6 +54,7 @@ export function CustomerLayout() {
           </Link>
           <SearchBox className="hidden flex-1 md:block" />
           <nav aria-label="Tài khoản" className="ml-auto flex items-center gap-1 sm:gap-2">
+            {status !== 'loading' && user?.role !== 'admin' && <CartLink />}
             {status === 'guest' && (
               <>
                 <Link to={authLink('/login', pathname, search)} className={buttonClasses('ghost', 'sm')}>

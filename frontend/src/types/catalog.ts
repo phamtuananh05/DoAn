@@ -49,3 +49,21 @@ export interface BookDetail extends BookSummary {
   can_review: boolean
   my_review: MyReview | null
 }
+
+// Năm giá trị sắp xếp của GET /api/books (03-api.md mục 3)
+export type BookOrdering = '-created_at' | 'price' | '-price' | '-sold_count' | '-avg_rating'
+
+// Tham số lọc của GET /api/books. Giá trị bộ lọc lấy nguyên từ URL dạng chuỗi;
+// server kiểm tra và trả 400 VALIDATION_ERROR theo tên tham số nếu sai.
+export interface BookListParams {
+  q?: string
+  category?: string
+  author?: string
+  publisher?: string
+  min_price?: string
+  max_price?: string
+  in_stock?: string
+  ordering?: string
+  page?: number
+  page_size?: number
+}
