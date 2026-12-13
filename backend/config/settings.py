@@ -131,6 +131,10 @@ SIMPLE_JWT = {
     "BLACKLIST_AFTER_ROTATION": True,
     "UPDATE_LAST_LOGIN": False,
     "AUTH_HEADER_TYPES": ("Bearer",),
+    # Chấp nhận đồng hồ server lệch/lùi vài giây. PyJWT từ chối token có iat > hiện tại;
+    # đồng hồ VM (WSL2, Docker Desktop) có lúc bị chỉnh lùi ~1 giây khi đồng bộ giờ, làm token
+    # vừa cấp bị coi là "chưa có hiệu lực" → 401 TOKEN_INVALID. exp cũng được nới thêm 5 giây.
+    "LEEWAY": timedelta(seconds=5),
 }
 
 # Cookie chứa refresh token: luôn HttpOnly, chỉ gửi kèm các request /api/auth/*

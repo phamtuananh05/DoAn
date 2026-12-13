@@ -10,7 +10,7 @@
 
 ### 1.2. Xác thực
 
-- JWT (`djangorestframework-simplejwt`). Access token sống **30 phút**, refresh token sống **7 ngày**, bật xoay vòng (rotate) và blacklist refresh token cũ.
+- JWT (`djangorestframework-simplejwt`). Access token sống **30 phút**, refresh token sống **7 ngày**, bật xoay vòng (rotate) và blacklist refresh token cũ. Chấp nhận đồng hồ server lệch tối đa 5 giây khi kiểm tra `iat`, `exp` (`LEEWAY`).
 - **Cách lưu token:**
 
 | Token | Nơi lưu | Cách gửi |

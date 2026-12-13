@@ -19,6 +19,8 @@ def test_simple_jwt_lifetimes_and_rotation():
     assert jwt["REFRESH_TOKEN_LIFETIME"] == timedelta(days=7)
     assert jwt["ROTATE_REFRESH_TOKENS"] is True
     assert jwt["BLACKLIST_AFTER_ROTATION"] is True
+    # Chịu được đồng hồ server lệch/lùi vài giây (iat, exp)
+    assert jwt["LEEWAY"] == timedelta(seconds=5)
 
 
 def test_refresh_cookie_config():

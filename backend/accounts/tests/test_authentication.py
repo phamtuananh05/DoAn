@@ -1,8 +1,11 @@
 """Lớp xác thực kiểm tra is_active ở mỗi request (BR02) và hàm blacklist toàn bộ token."""
 
+from datetime import timedelta
+
 import pytest
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
+from rest_framework_simplejwt.utils import aware_utcnow
 
 from accounts.factories import UserFactory
 from accounts.models import User
@@ -51,6 +54,31 @@ def test_garbage_token_is_invalid():
     response = bearer(APIClient(), "token-rac").get("/api/me")
     assert response.status_code == 401
     assert error_code(response) == "TOKEN_INVALID"
+
+
+def issued_ahead(token, seconds):
+    """Giả lập đồng hồ server bị lùi sau khi cấp token: iat nằm sau thời điểm hiện tại."""
+    token.set_iat(at_time=aware_utcnow() + timedelta(seconds=seconds))
+    return token
+
+
+def test_access_token_tolerates_clock_stepping_back(user):
+    """Đồng hồ VM lùi ~1 giây giữa lúc cấp và lúc dùng token không được gây 401 (LEEWAY)."""
+    client = bearer(APIClient(), issued_ahead(AccessToken.for_user(user), 2))
+    assert client.get("/api/me").status_code == 200
+
+
+def test_access_token_iat_beyond_leeway_is_invalid(user):
+    client = bearer(APIClient(), issued_ahead(AccessToken.for_user(user), 60))
+    response = client.get("/api/me")
+    assert response.status_code == 401
+    assert error_code(response) == "TOKEN_INVALID"
+
+
+def test_refresh_token_tolerates_clock_stepping_back(user):
+    client = APIClient()
+    client.cookies[COOKIE_NAME] = str(issued_ahead(RefreshToken.for_user(user), 2))
+    assert client.post("/api/auth/refresh", **XRW).status_code == 200
 
 
 def test_blacklist_all_refresh_tokens_revokes_every_session(user):

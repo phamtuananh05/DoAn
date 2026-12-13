@@ -57,9 +57,39 @@ nhánh phòng thủ và các tình huống tranh chấp khó tái hiện trong t
 
 ## Vấn đề còn lại
 
-- **Test không ổn định:** trong 4 lần chạy toàn bộ, 1 lần có
+- ~~**Test không ổn định:**~~ **đã sửa.** Trong 4 lần chạy toàn bộ, 1 lần có
   `orders/tests/test_admin_orders_api.py::test_every_transition[completed-confirmed]` nhận 401
-  thay vì 400 `INVALID_STATUS_TRANSITION`. Chạy riêng test này và chạy lặp lại app `orders` 3 lần
-  đều đạt. Chưa rõ nguyên nhân (nghi do ảnh hưởng từ các test `transaction=True` chạy trước).
-  Cần theo dõi và tìm nguyên nhân.
+  thay vì 400 `INVALID_STATUS_TRANSITION`.
+  - **Điều tra:** dùng một plugin pytest tạm trong `/tmp` của container (không sửa repo). Plugin ghi
+    chuỗi ngoại lệ gốc của mọi lần xác thực thất bại, vì `_classify` ghi đè message nên body chỉ có
+    `TOKEN_INVALID`. Plugin cũng ghi mỗi lần đồng hồ hệ thống nhảy, bằng cách so `time.time()` với
+    `time.monotonic()`.
+  - **Bằng chứng:**
+    - Đồng hồ VM WSL2 (Docker Desktop) bị chỉnh theo chu kỳ khi đồng bộ giờ. Trong 3 lần chạy
+      (~14 phút) có 6 lần nhảy quá 0,2 giây, trong đó 2 lần **lùi** (−1,01 giây và −0,55 giây).
+    - PyJWT 2.15 từ chối token có `iat` lớn hơn thời điểm hiện tại (`ImmatureSignatureError`), và
+      SimpleJWT lúc đó chưa đặt `LEEWAY`. Đã tái hiện tất định: token có `iat = now + 1` bị từ chối
+      và nhận 401 `TOKEN_INVALID`.
+  - **Nguyên nhân:** lỗi xảy ra khi đồng hồ lùi đúng vào khoảng giữa lúc cấp token và lúc gửi
+    request. Test này dễ trúng hơn các test khác vì token được tạo trong fixture `admin_client`, sau
+    đó test còn tạo `UserFactory()` (băm PBKDF2 ~200 ms) và đặt đơn rồi mới gửi request.
+  - **Đây là lỗi thật của sản phẩm:** nếu đồng hồ server lùi ngay sau khi đăng nhập, cả access token
+    lẫn refresh token đều bị từ chối, và người dùng bị đăng xuất.
+  - **Nghi vấn đã loại trừ:**
+    - Không có test giả lập thời gian cho JWT. `test_place_order_api` có patch `timezone.now` nhưng
+      monkeypatch tự hoàn lại, và JWT dùng `datetime.now`.
+    - Không test nào ghi đè `SIMPLE_JWT`.
+    - Token được tạo mới ở mỗi test, và access token không đi qua blacklist.
+    - Bộ nhớ đệm LocMem được xóa giữa các test, và lớp xác thực không dùng bộ nhớ đệm.
+    - PostgreSQL không reset sequence khi flush, nên id người dùng không bị dùng lại.
+  - **Sửa:** thêm `SIMPLE_JWT["LEEWAY"] = 5 giây` và ghi vào `03-api.md` mục 1.2. Thêm 3 test hồi
+    quy trong `accounts/tests/test_authentication.py`:
+    - access token có `iat` +2 giây vẫn dùng được;
+    - access token có `iat` +60 giây vẫn nhận 401;
+    - refresh token có `iat` +2 giây vẫn refresh được.
+
+    Trước khi sửa, 2 test (iat +2 giây) thất bại.
+  - **Kiểm tra:** chạy toàn bộ test 10 lần liên tiếp, cả 10 lần đều đạt 972/972. Trong 10 lần đó
+    đồng hồ nhảy 22 lần, gồm 2 lần lùi (−0,94 giây và −0,47 giây). Không có token nào bị từ chối vì
+    `iat`.
 - Có thể bổ sung test cho endpoint kiểm tra sức khỏe và lệnh `import_books` khi có cảnh báo.
