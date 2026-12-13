@@ -6,7 +6,9 @@ import { AppProviders } from '../AppProviders'
 import { routes as appRoutes } from '../router'
 import type { Paginated } from '../types/api'
 import type { Role, User } from '../types/auth'
+import type { CartLine } from '../types/cart'
 import type { BookDetail, BookSummary } from '../types/catalog'
+import type { OrderDetail, OrderItem } from '../types/order'
 
 export function makeUser(role: Role = 'customer', overrides: Partial<User> = {}): User {
   return {
@@ -48,6 +50,54 @@ export function makeBookDetail(overrides: Partial<BookDetail> = {}): BookDetail 
     is_in_wishlist: false,
     can_review: false,
     my_review: null,
+    ...overrides,
+  }
+}
+
+// Dòng giỏ hàng trên server (03-api.md mục 5)
+export function makeCartLine(book: Partial<BookSummary> = {}, overrides: Partial<CartLine> = {}): CartLine {
+  const full = makeBook(book)
+  const quantity = overrides.quantity ?? 1
+  return {
+    book: full,
+    quantity,
+    line_total: full.price * quantity,
+    is_available: true,
+    stock: full.stock,
+    ...overrides,
+  }
+}
+
+export function makeOrderItem(overrides: Partial<OrderItem> = {}): OrderItem {
+  return {
+    book_id: 5,
+    book_title: 'Đắc Nhân Tâm',
+    unit_price: 86000,
+    quantity: 2,
+    line_total: 172000,
+    book_slug: 'dac-nhan-tam',
+    cover_image: null,
+    ...overrides,
+  }
+}
+
+// Chi tiết đơn hàng (03-api.md mục 7)
+export function makeOrder(overrides: Partial<OrderDetail> = {}): OrderDetail {
+  return {
+    code: 'DH20270115000123',
+    status: 'pending',
+    recipient_name: 'Nguyễn An',
+    recipient_phone: '0912345678',
+    shipping_address: '12 Trần Phú, Hà Đông, Hà Nội',
+    note: '',
+    payment_method: 'COD',
+    subtotal: 172000,
+    shipping_fee: 30000,
+    total_amount: 202000,
+    created_at: '2027-01-15T07:30:00Z',
+    completed_at: null,
+    cancelled_at: null,
+    items: [makeOrderItem()],
     ...overrides,
   }
 }

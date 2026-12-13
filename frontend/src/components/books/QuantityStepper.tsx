@@ -7,15 +7,19 @@ export function QuantityStepper({
   onChange,
   disabled = false,
   label = 'Số lượng',
+  itemName,
 }: {
   value: number
   max: number
   onChange: (value: number) => void
   disabled?: boolean
   label?: string
+  // Dòng giỏ hàng: nhãn ẩn (chỉ cho trình đọc màn hình) và nút ghi rõ tên sách
+  itemName?: string
 }) {
   const id = useId()
   const upper = Math.max(1, max)
+  const suffix = itemName ? ` ${itemName}` : ''
 
   function commit(next: number) {
     if (Number.isNaN(next)) return
@@ -27,13 +31,14 @@ export function QuantityStepper({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-medium text-text">
+      <label htmlFor={id} className={itemName ? 'sr-only' : 'text-sm font-medium text-text'}>
         {label}
+        {suffix}
       </label>
       <div className="inline-flex w-fit items-center overflow-hidden rounded-control border border-border-strong bg-surface">
         <button
           type="button"
-          aria-label="Giảm số lượng"
+          aria-label={`Giảm số lượng${suffix}`}
           className={buttonClasses}
           disabled={disabled || value <= 1}
           onClick={() => commit(value - 1)}
@@ -53,7 +58,7 @@ export function QuantityStepper({
         />
         <button
           type="button"
-          aria-label="Tăng số lượng"
+          aria-label={`Tăng số lượng${suffix}`}
           className={buttonClasses}
           disabled={disabled || value >= upper}
           onClick={() => commit(value + 1)}
