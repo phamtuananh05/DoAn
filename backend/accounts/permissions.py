@@ -1,5 +1,5 @@
 from rest_framework import status
-from rest_framework.permissions import BasePermission
+from rest_framework.permissions import BasePermission, IsAuthenticated
 
 from config.exceptions import ApiError
 
@@ -26,3 +26,18 @@ class IsCustomer(BasePermission):
     def has_permission(self, request, view):
         user = request.user
         return bool(user and user.is_authenticated and user.role == user.Role.CUSTOMER)
+
+
+class IsAdmin(BasePermission):
+    """API quản trị (🛠, 03-api.md mục 10): chỉ quản trị viên (role = admin).
+
+    Đặt sau IsAuthenticated: chưa đăng nhập vẫn trả 401; khách hàng nhận 403 PERMISSION_DENIED.
+    """
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(user and user.is_authenticated and user.role == user.Role.ADMIN)
+
+
+# Bộ quyền dùng cho mọi view quản trị
+ADMIN_PERMISSIONS = [IsAuthenticated, IsAdmin]

@@ -35,3 +35,18 @@ def customer_client(customer):
 @pytest.fixture
 def admin_client(admin):
     return auth_client(admin)
+
+
+@pytest.fixture
+def content_changes(monkeypatch):
+    """Ghi lại các lần gọi on_book_content_changed (hàm thật để rỗng tới B19)."""
+    calls = []
+    monkeypatch.setattr("recommendations.services.on_book_content_changed", calls.append)
+    return calls
+
+
+@pytest.fixture
+def media_root(settings, tmp_path):
+    """Ảnh bìa trong test lưu vào thư mục tạm, không đụng media/ thật."""
+    settings.MEDIA_ROOT = tmp_path
+    return tmp_path

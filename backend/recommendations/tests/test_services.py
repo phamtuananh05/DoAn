@@ -5,6 +5,8 @@ from django.db import transaction
 from recommendations.services import (
     invalidate_user_recommendations,
     invalidate_user_recommendations_on_commit,
+    notify_books_content_changed_on_commit,
+    on_book_content_changed,
     user_home_cache_key,
 )
 
@@ -46,3 +48,44 @@ def test_invalidate_on_commit_skipped_on_rollback(django_capture_on_commit_callb
         except RuntimeError:
             pass
     assert cache.get(user_home_cache_key(1)) == [10]
+
+
+@pytest.mark.django_db
+def test_notify_books_content_changed_waits_for_commit(
+    monkeypatch, django_capture_on_commit_callbacks
+):
+    calls = []
+    monkeypatch.setattr("recommendations.services.on_book_content_changed", calls.append)
+
+    with django_capture_on_commit_callbacks(execute=True):
+        notify_books_content_changed_on_commit([3, 1, 3])
+        # Chưa commit thì chưa báo
+        assert calls == []
+
+    # Loại trùng, báo theo id tăng dần
+    assert calls == [1, 3]
+
+
+@pytest.mark.django_db
+def test_notify_books_content_changed_skipped_on_rollback(
+    monkeypatch, django_capture_on_commit_callbacks
+):
+    calls = []
+    monkeypatch.setattr("recommendations.services.on_book_content_changed", calls.append)
+
+    with django_capture_on_commit_callbacks(execute=True):
+        with pytest.raises(RuntimeError):
+            with transaction.atomic():
+                notify_books_content_changed_on_commit([1])
+                raise RuntimeError
+
+    assert calls == []
+
+
+def test_notify_with_no_books_registers_nothing():
+    # Không có sách thì không đăng ký callback (không cần DB)
+    notify_books_content_changed_on_commit([])
+
+
+def test_on_book_content_changed_is_noop_until_b19():
+    assert on_book_content_changed(1) is None

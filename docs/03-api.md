@@ -449,7 +449,56 @@ Mọi API gợi ý trả về `source` cho biết phương pháp **thực tế**
 | GET, POST | `/api/admin/publishers` | Như trên, cho nhà xuất bản | UC21 |
 | PATCH, DELETE | `/api/admin/publishers/{id}` | | UC21 |
 
-Không có API xóa sách (BR12).
+Không có API xóa sách (BR12): `DELETE`, `PUT` trả 405.
+
+Mọi API quản trị: chưa đăng nhập trả 401 `NOT_AUTHENTICATED`; khách hàng gọi trả 403 `PERMISSION_DENIED` (permission `accounts/permissions.py::IsAdmin`).
+
+**Danh sách sách quản trị** (`GET /api/admin/books`): phân trang, mới thêm trước. Phần tử gồm các trường của định dạng sách chung (mục 3), thêm `publisher`, `categories`, `is_active`, `created_at`, `updated_at`.
+- `?is_active=true|false`, `?low_stock=true|false`: giá trị khác trả 400 `VALIDATION_ERROR`.
+- `?low_stock=true`: `stock ≤ settings.LOW_STOCK_THRESHOLD` (= 5).
+- `?search=`: không phân biệt dấu, hoa thường, trên tên sách và tên tác giả (`unaccent`).
+
+**Chi tiết sách quản trị** (`GET`, kết quả của `POST`, `PATCH`, tải ảnh bìa): các trường của danh sách, thêm `description`, `publish_year`, `pages`.
+
+**Thêm sách** (`POST`, trả 201) và **sửa sách** (`PATCH`, gửi một phần), dữ liệu JSON:
+
+| Trường | Quy tắc |
+|---|---|
+| `title` | Bắt buộc, bỏ khoảng trắng thừa, tối đa 255 ký tự |
+| `description` | Bắt buộc, không rỗng |
+| `price` | Số nguyên ≥ 0 |
+| `stock` | Số nguyên ≥ 0. Ghi **giá trị tuyệt đối**; không gửi thì giữ nguyên tồn kho hiện tại |
+| `publisher_id` | Bắt buộc, phải tồn tại |
+| `author_ids` | Bắt buộc, ít nhất 1 id, phải tồn tại. **Thứ tự gửi lên là thứ tự hiển thị tác giả** |
+| `category_ids` | Bắt buộc, ít nhất 1 id, phải tồn tại |
+| `publish_year`, `pages` | Tùy chọn, `null` được; số nguyên ≥ 1 (`publish_year` ≤ 9999) |
+| `is_active` | Tùy chọn, mặc định `true`; `false` = ẩn sách |
+
+- `slug` do server tạo **một lần** khi thêm sách, từ tên sách (chữ "đ" thành "d"; trùng thì thêm `-2`, `-3`...). Đổi tên sách **giữ nguyên** slug để liên kết cũ vẫn dùng được.
+- `slug`, `cover_image`, `sold_count`, `avg_rating`, `rating_count` gửi lên bị bỏ qua.
+- `PATCH` body rỗng trả 400 `VALIDATION_ERROR`.
+- Id tác giả, thể loại không tồn tại thì `details` liệt kê các id sai, ví dụ `"Tác giả không tồn tại: 7, 9."`.
+
+**Nội dung sách** (dùng cho TF-IDF, `04-goi-y.md` mục 3.1) gồm tên sách, mô tả, tác giả (cả thứ tự), thể loại, nhà xuất bản, và trạng thái ẩn/hiện.
+- Thêm sách, hoặc một trong các trường này **thực sự đổi giá trị**, thì sau khi commit gọi `on_book_content_changed(book_id)` và cập nhật `books.updated_at`.
+- Đổi giá, tồn kho, năm xuất bản, số trang, ảnh bìa thì không gọi, và không đổi `updated_at`.
+- Đổi **tên** thể loại, tác giả, nhà xuất bản cũng gọi `on_book_content_changed` cho từng sách **đang hiển thị** liên kết với mục đó.
+
+**Tải ảnh bìa** (`POST /api/admin/books/{id}/cover`, `multipart/form-data`, trường `file`):
+- Định dạng được kiểm tra theo **nội dung thật** của file (đọc bằng Pillow), không dựa vào đuôi tên file hay `Content-Type`. Chỉ nhận JPEG, PNG, WebP; tối đa 2 MB; tối đa 25 triệu điểm ảnh. Sai thì trả 400 `INVALID_FILE`, `details = { "file": ["<lý do>"] }`. Thiếu `file` trả 400 `VALIDATION_ERROR`; gửi JSON trả 415.
+- File lưu với tên không trùng: `covers/{book_id}-{chuỗi ngẫu nhiên}.{jpg|png|webp}`, đuôi theo định dạng thật.
+- Sau khi lưu thành công, ảnh cũ bị xóa, trừ khi còn sách khác dùng chung ảnh đó.
+- Trả 200 kèm chi tiết sách quản trị.
+
+**Thể loại, tác giả, nhà xuất bản:**
+- `GET`: phân trang, sắp xếp theo tên đã bỏ dấu, `?search=` không phân biệt dấu. Mỗi phần tử có `book_count` (số sách liên kết, **kể cả sách bị ẩn**).
+  - Thể loại: `{id, name, slug, description, book_count}`.
+  - Tác giả: `{id, name, bio, book_count}`.
+  - Nhà xuất bản: `{id, name, book_count}`.
+- `POST` (201), `PATCH` (200) nhận `name` (thể loại tối đa 100 ký tự, tác giả và NXB tối đa 150 ký tự) cùng `description` (thể loại) hoặc `bio` (tác giả).
+  - Tên thể loại, nhà xuất bản không được trùng (không phân biệt hoa thường), nếu trùng trả 400 `VALIDATION_ERROR` ở trường `name`. Tên tác giả được trùng.
+  - `slug` thể loại tạo một lần khi thêm, đổi tên vẫn giữ nguyên.
+- `DELETE` trả 204. Còn sách liên kết (kể cả sách bị ẩn) thì trả 400 `IN_USE`, `details = { "book_count": n }`. Xóa thể loại thì các dòng thể loại quan tâm của khách hàng chứa nó cũng bị xóa.
 
 **Lưu ảnh bìa:** lưu trong thư mục `media/covers/` của backend, gắn **Docker volume** để không mất khi khởi động lại container. Ảnh được phục vụ qua đường dẫn `/media/...`.
 

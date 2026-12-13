@@ -4,8 +4,6 @@ Mọi API công khai nhưng vẫn đọc token nếu có: có token thì cá nh�
 401 TOKEN_INVALID để frontend refresh (mục 1.2).
 """
 
-from django.contrib.postgres.lookups import Unaccent
-from django.db.models.functions import Lower
 from rest_framework import status
 from rest_framework.generics import ListAPIView
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -30,15 +28,12 @@ from interactions.services import record_interaction
 from reviews import services as review_services
 from reviews.serializers import ReviewCreateSerializer
 
-# Sắp xếp theo tên đã bỏ dấu: thứ tự byte mặc định đặt "Tuổi" trước "Tâm"
-BY_NAME = (Lower(Unaccent("name")), "id")
-
 
 class CategoryListView(ListAPIView):
     permission_classes = [AllowAny]
     pagination_class = None
     serializer_class = CategorySerializer
-    queryset = Category.objects.order_by(*BY_NAME)
+    queryset = Category.objects.order_by(*services.BY_NAME)
 
 
 class AuthorListView(ListAPIView):
@@ -46,7 +41,7 @@ class AuthorListView(ListAPIView):
     serializer_class = AuthorBriefSerializer
 
     def get_queryset(self):
-        qs = Author.objects.order_by(*BY_NAME)
+        qs = Author.objects.order_by(*services.BY_NAME)
         search = " ".join(self.request.query_params.get("search", "").split())
         if search:
             qs = qs.filter(name__unaccent__icontains=search)
@@ -57,7 +52,7 @@ class PublisherListView(ListAPIView):
     permission_classes = [AllowAny]
     pagination_class = None
     serializer_class = PublisherSerializer
-    queryset = Publisher.objects.order_by(*BY_NAME)
+    queryset = Publisher.objects.order_by(*services.BY_NAME)
 
 
 class BookListView(ListAPIView):

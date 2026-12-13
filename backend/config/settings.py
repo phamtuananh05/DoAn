@@ -145,6 +145,8 @@ REFRESH_COOKIE = {
 # ===== Nghiệp vụ =====
 # Phí vận chuyển (VNĐ), chép vào đơn hàng khi đặt (02-database.md mục 2)
 SHIPPING_FEE = 30000
+# Ngưỡng "sắp hết hàng" của bộ lọc ?low_stock=true ở trang quản trị sách (03-api.md mục 10.1)
+LOW_STOCK_THRESHOLD = 5
 
 # ===== Gợi ý (04-goi-y.md mục 12) =====
 RECOMMENDER = {

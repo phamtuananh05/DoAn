@@ -147,6 +147,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - 4 API thống kê theo quy tắc ở `03-api.md` mục 10.4.
   - *Tài liệu:* `03-api.md` mục 10.1, 10.2, 10.4.
   - *Tiêu chí:* khách hàng gọi API quản trị bị 403; test mọi chuyển trạng thái hợp lệ và không hợp lệ; quản trị viên hủy được đơn `confirmed`; khóa tài khoản thì refresh của người đó bị từ chối; doanh thu chỉ tính `subtotal` của đơn `completed` theo `completed_at`.
+  - *Chia hai phần:* **B09a** (sách, ảnh bìa, thể loại, tác giả, NXB) đã xong, nhật ký `nhat-ky/B09a.md`. **B09b** (đơn hàng, người dùng, đánh giá, thống kê) làm tiếp, xong thì đánh dấu `[x]` cả B09.
 
 ### Giai đoạn 2. Frontend nghiệp vụ
 
@@ -178,6 +179,8 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - Bảng điều khiển thống kê (biểu đồ doanh thu, sách bán chạy, đơn theo trạng thái).
   - Quản lý sách (kèm tải ảnh bìa), thể loại, tác giả, nhà xuất bản, đơn hàng, người dùng, đánh giá.
   - *Tài liệu:* `01-yeu-cau.md` mục 3.3; `03-api.md` mục 10.
+  - Form sửa sách tải lại dữ liệu mới nhất (`GET /api/admin/books/{id}`) ngay trước khi mở và hiển thị rõ tồn kho hiện tại, vì API ghi `stock` theo giá trị tuyệt đối (gửi `stock` là ghi đè). Không đổi tồn kho thì không gửi trường `stock`.
+  - Ảnh bìa tải riêng qua `POST /api/admin/books/{id}/cover` sau khi lưu sách; hiển thị lỗi `INVALID_FILE` theo `details.file`.
   - *Tiêu chí:* thực hiện được mọi Use Case UC17 – UC24, UC26; chỉ hiển thị nút chuyển trạng thái đơn hợp lệ.
 
 > ⭐ **Mốc kiểm tra tiến độ:** website bán sách hoạt động đầy đủ, chưa có gợi ý.

@@ -3,22 +3,14 @@ from rest_framework import serializers
 from accounts.models import User, normalize_email
 from accounts.validators import validate_password_rule, validate_person_name, validate_phone
 from catalog.models import Category
+from config.fields import ExistingIdListField
 
 
-class CategoryIdsField(serializers.ListField):
+class CategoryIdsField(ExistingIdListField):
     """Danh sách id thể loại: loại trùng (giữ thứ tự), mọi id phải tồn tại."""
 
-    child = serializers.IntegerField(min_value=1)
-
-    def to_internal_value(self, data):
-        ids = list(dict.fromkeys(super().to_internal_value(data)))
-        existing = set(Category.objects.filter(id__in=ids).values_list("id", flat=True))
-        missing = [cid for cid in ids if cid not in existing]
-        if missing:
-            raise serializers.ValidationError(
-                "Thể loại không tồn tại: " + ", ".join(str(cid) for cid in missing) + "."
-            )
-        return ids
+    def __init__(self, **kwargs):
+        super().__init__(model=Category, missing_message="Thể loại không tồn tại", **kwargs)
 
 
 class NormalizedEmailField(serializers.EmailField):

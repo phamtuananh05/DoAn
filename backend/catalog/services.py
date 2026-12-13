@@ -1,16 +1,24 @@
-"""Nghiệp vụ danh mục sách: nhập sách từ file CSV (B03), truy vấn sách cho API (B05)."""
+"""Nghiệp vụ danh mục sách: nhập sách từ CSV (B03), truy vấn cho API (B05), quản trị (B09)."""
 
 import csv
 import shutil
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from django.conf import settings
-from django.db import DatabaseError, transaction
-from django.db.models import Exists, OuterRef, Prefetch, Q
+from django.contrib.postgres.lookups import Unaccent
+from django.core.files.storage import default_storage
+from django.db import DatabaseError, IntegrityError, connection, transaction
+from django.db.models import Count, Exists, OuterRef, Prefetch, ProtectedError, Q
+from django.db.models.functions import Lower
 from django.shortcuts import get_object_or_404
+from PIL import Image, UnidentifiedImageError
+from rest_framework.exceptions import NotFound
 
+from config.exceptions import ApiError
 from orders.models import Order, OrderItem
+from recommendations.services import notify_books_content_changed_on_commit
 from reviews.models import Review
 from shopping.models import Wishlist
 
@@ -257,6 +265,8 @@ def _import_row(row, line, covers_dir, result):
 # ===== Truy vấn sách cho API danh mục (03-api.md mục 3) =====
 
 DEFAULT_BOOK_ORDERING = "-created_at"
+# Sắp xếp theo tên đã bỏ dấu: thứ tự byte mặc định đặt "Tuổi" trước "Tâm"
+BY_NAME = (Lower(Unaccent("name")), "id")
 BOOK_ORDERINGS = ("-created_at", "price", "-price", "-sold_count", "-avg_rating")
 
 
@@ -276,17 +286,16 @@ def book_list_queryset():
     return Book.objects.filter(is_active=True).prefetch_related(authors_prefetch())
 
 
-def book_detail_queryset():
-    return (
-        book_list_queryset()
-        .select_related("publisher")
-        .prefetch_related(
-            Prefetch(
-                "bookcategory_set",
-                queryset=BookCategory.objects.select_related("category").order_by("category__name"),
-            )
-        )
+def categories_prefetch() -> Prefetch:
+    """Prefetch thể loại của sách (theo tên) cho chi tiết sách."""
+    return Prefetch(
+        "bookcategory_set",
+        queryset=BookCategory.objects.select_related("category").order_by("category__name"),
     )
+
+
+def book_detail_queryset():
+    return book_list_queryset().select_related("publisher").prefetch_related(categories_prefetch())
 
 
 def filter_books(params: dict):
@@ -366,3 +375,354 @@ def visible_reviews(book: Book):
         .select_related("user")
         .order_by("-created_at", "-id")
     )
+
+
+# ===== Quản trị sách (03-api.md mục 10.1) =====
+#
+# "Nội dung" sách là các phần ghép vào văn bản TF-IDF (04-goi-y.md mục 3.1): tên, mô tả,
+# tác giả, thể loại, nhà xuất bản; ẩn/hiện cũng tính vì chỉ sách đang hiển thị vào mô hình.
+# Thay đổi nội dung thì báo on_book_content_changed (sau khi commit) và cập nhật updated_at;
+# giá, tồn kho, năm xuất bản, số trang, ảnh bìa không phải nội dung.
+
+BOOK_FIELDS = (
+    "title",
+    "description",
+    "price",
+    "stock",
+    "publisher_id",
+    "publish_year",
+    "pages",
+    "is_active",
+)
+BOOK_CONTENT_FIELDS = frozenset({"title", "description", "publisher_id", "is_active"})
+SLUG_ATTEMPTS = 3
+
+
+def _related_changed_error() -> ApiError:
+    return ApiError(
+        "VALIDATION_ERROR",
+        details={
+            "non_field_errors": [
+                "Tác giả, thể loại hoặc nhà xuất bản vừa bị xóa. Vui lòng tải lại và thử lại."
+            ]
+        },
+    )
+
+
+def _check_constraints_immediately() -> None:
+    """Kiểm tra khóa ngoại ngay ở từng câu lệnh thay vì lúc commit (Django mặc định DEFERRED).
+
+    Thêm sách và xóa tác giả/thể loại/NXB chạy đồng thời: bên ghi sau chờ khóa của bên kia
+    rồi vấp IntegrityError ngay trong savepoint, nên trả được lỗi nghiệp vụ thay vì 500.
+    """
+    with connection.cursor() as cursor:
+        cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+
+
+def admin_book_queryset():
+    """Mọi sách (kể cả bị ẩn) kèm NXB, tác giả, thể loại để tránh truy vấn N+1."""
+    return Book.objects.select_related("publisher").prefetch_related(
+        authors_prefetch(), categories_prefetch()
+    )
+
+
+def filter_admin_books(params: dict):
+    qs = admin_book_queryset()
+    if params.get("is_active") is not None:
+        qs = qs.filter(is_active=params["is_active"])
+    if params.get("low_stock"):
+        qs = qs.filter(stock__lte=settings.LOW_STOCK_THRESHOLD)
+    if params.get("search"):
+        keyword = params["search"]
+        qs = qs.filter(
+            Q(title__unaccent__icontains=keyword)
+            | Exists(
+                BookAuthor.objects.filter(
+                    book=OuterRef("pk"), author__name__unaccent__icontains=keyword
+                )
+            )
+        )
+    return qs.order_by("-created_at", "-id")
+
+
+def get_admin_book(book_id: int) -> Book:
+    book = admin_book_queryset().filter(pk=book_id).first()
+    if book is None:
+        raise NotFound("Không tìm thấy sách.")
+    return book
+
+
+def _set_book_authors(book: Book, author_ids: list[int]) -> bool:
+    """Ghi tác giả theo đúng thứ tự gửi lên (thứ tự = id dòng bảng nối). Trả True nếu đổi."""
+    current = list(
+        BookAuthor.objects.filter(book=book).order_by("id").values_list("author_id", flat=True)
+    )
+    if current == author_ids:
+        return False
+    BookAuthor.objects.filter(book=book).delete()
+    BookAuthor.objects.bulk_create(BookAuthor(book=book, author_id=pk) for pk in author_ids)
+    return True
+
+
+def _set_book_categories(book: Book, category_ids: list[int]) -> bool:
+    """Thể loại không có thứ tự: chỉ thêm, bớt phần chênh lệch. Trả True nếu đổi."""
+    current = set(BookCategory.objects.filter(book=book).values_list("category_id", flat=True))
+    wanted = set(category_ids)
+    if current == wanted:
+        return False
+    BookCategory.objects.filter(book=book, category_id__in=current - wanted).delete()
+    BookCategory.objects.bulk_create(
+        BookCategory(book=book, category_id=pk) for pk in sorted(wanted - current)
+    )
+    return True
+
+
+@transaction.atomic
+def create_book(data: dict) -> Book:
+    """Thêm sách (UC18). Slug tạo một lần từ tên sách, sau này đổi tên vẫn giữ nguyên."""
+    _check_constraints_immediately()
+    fields = {name: data[name] for name in BOOK_FIELDS if name in data}
+    slug_max = Book._meta.get_field("slug").max_length
+
+    for _ in range(SLUG_ATTEMPTS):
+        slug = make_slug(data["title"], Book, slug_max)
+        try:
+            with transaction.atomic():
+                book = Book.objects.create(slug=slug, **fields)
+                _set_book_authors(book, data["author_ids"])
+                _set_book_categories(book, data["category_ids"])
+            break
+        except IntegrityError as exc:
+            # Trùng slug do thêm sách cùng tên đồng thời thì tạo slug khác; lỗi khác là
+            # tác giả/thể loại/NXB vừa bị xóa
+            if not Book.objects.filter(slug=slug).exists():
+                raise _related_changed_error() from exc
+    else:
+        raise ApiError(
+            "VALIDATION_ERROR", details={"title": ["Không tạo được đường dẫn cho sách."]}
+        )
+
+    notify_books_content_changed_on_commit([book.id])
+    return book
+
+
+@transaction.atomic
+def update_book(book_id: int, data: dict) -> Book:
+    """Sửa sách, ẩn hoặc hiện (UC18, BR12). Chỉ ghi các trường gửi lên và thực sự đổi.
+
+    Khóa dòng sách: đặt hàng, hủy đơn đang trừ/hoàn tồn kho thì chờ nhau, nên tồn kho
+    quản trị viên gửi lên (giá trị tuyệt đối) không bị ghi đè bởi dữ liệu cũ, và không gửi
+    `stock` thì không ghi cột này.
+    """
+    _check_constraints_immediately()
+    book = Book.objects.select_for_update().filter(pk=book_id).first()
+    if book is None:
+        raise NotFound("Không tìm thấy sách.")
+
+    changed = [name for name in BOOK_FIELDS if name in data and getattr(book, name) != data[name]]
+    for name in changed:
+        setattr(book, name, data[name])
+    content_changed = bool(BOOK_CONTENT_FIELDS.intersection(changed))
+
+    try:
+        with transaction.atomic():
+            if "author_ids" in data and _set_book_authors(book, data["author_ids"]):
+                content_changed = True
+            if "category_ids" in data and _set_book_categories(book, data["category_ids"]):
+                content_changed = True
+            # updated_at chỉ đổi khi nội dung đổi (cột báo nội dung sách thay đổi cho TF-IDF)
+            update_fields = [*changed, *(["updated_at"] if content_changed else [])]
+            if update_fields:
+                book.save(update_fields=update_fields)
+    except IntegrityError as exc:
+        raise _related_changed_error() from exc
+
+    if content_changed:
+        notify_books_content_changed_on_commit([book.id])
+    return book
+
+
+# ===== Ảnh bìa =====
+
+COVER_MAX_BYTES = 2 * 1024 * 1024
+# Định dạng thật của ảnh (Pillow đọc từ nội dung file) → đuôi file khi lưu
+COVER_FORMATS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
+# Chặn ảnh nén nhỏ nhưng giải nén ra rất lớn (decompression bomb)
+COVER_MAX_PIXELS = 25_000_000
+
+
+def _invalid_cover(message: str) -> ApiError:
+    return ApiError("INVALID_FILE", message=message, details={"file": [message]})
+
+
+def validate_cover_image(file) -> str:
+    """Kiểm tra ảnh bìa theo nội dung thật, không tin đuôi tên file hay Content-Type.
+
+    Trả về đuôi file theo định dạng thật (jpg, png, webp).
+    """
+    if file.size > COVER_MAX_BYTES:
+        raise _invalid_cover("Ảnh bìa tối đa 2 MB.")
+    try:
+        file.seek(0)
+        with Image.open(file) as image:
+            image_format = image.format
+            width, height = image.size
+            if image_format not in COVER_FORMATS:
+                raise _invalid_cover("Ảnh bìa phải có định dạng JPG, PNG hoặc WebP.")
+            if width * height > COVER_MAX_PIXELS:
+                raise _invalid_cover("Kích thước ảnh bìa quá lớn.")
+            image.verify()
+        # verify() không giải mã dữ liệu ảnh: mở lại và đọc hết để phát hiện file hỏng
+        file.seek(0)
+        with Image.open(file) as image:
+            image.load()
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, SyntaxError, ValueError):
+        raise _invalid_cover("Tệp không phải ảnh hợp lệ.") from None
+    finally:
+        file.seek(0)
+    return COVER_FORMATS[image_format]
+
+
+def _delete_cover_if_unused(name: str | None) -> None:
+    """Xóa file ảnh cũ trong covers/ nếu không còn sách nào dùng (ảnh nhập từ CSV có thể trùng)."""
+    if not name or not name.startswith(f"{COVERS_SUBDIR}/"):
+        return
+    if Book.objects.filter(cover_image=name).exists():
+        return
+    default_storage.delete(name)
+
+
+def set_book_cover(book_id: int, file) -> Book:
+    """Tải ảnh bìa (UC18): lưu với tên không trùng, sau khi commit thì xóa ảnh cũ."""
+    if not Book.objects.filter(pk=book_id).exists():
+        raise NotFound("Không tìm thấy sách.")
+    extension = validate_cover_image(file)
+    name = default_storage.save(f"{COVERS_SUBDIR}/{book_id}-{uuid.uuid4().hex}.{extension}", file)
+
+    try:
+        with transaction.atomic():
+            book = Book.objects.select_for_update().filter(pk=book_id).first()
+            if book is None:
+                raise NotFound("Không tìm thấy sách.")
+            old_name = book.cover_image.name if book.cover_image else None
+            # update() không chạm updated_at: ảnh bìa không phải nội dung cho TF-IDF
+            Book.objects.filter(pk=book_id).update(cover_image=name)
+            transaction.on_commit(lambda: _delete_cover_if_unused(old_name))
+    except BaseException:
+        # Không ghi được vào DB thì bỏ file vừa lưu
+        default_storage.delete(name)
+        raise
+    return get_admin_book(book_id)
+
+
+# ===== Quản trị thể loại, tác giả, nhà xuất bản (UC19–UC21) =====
+
+TAXONOMY_NOT_FOUND = {
+    Category: "Không tìm thấy thể loại.",
+    Author: "Không tìm thấy tác giả.",
+    Publisher: "Không tìm thấy nhà xuất bản.",
+}
+# Tên thể loại, NXB là UNIQUE; tên tác giả được trùng (02-database.md mục 3.2)
+UNIQUE_NAME_MODELS = (Category, Publisher)
+
+
+def taxonomy_queryset(model, search: str = ""):
+    """Danh sách kèm số sách liên kết (kể cả sách bị ẩn), sắp theo tên bỏ dấu."""
+    qs = model.objects.annotate(book_count=Count("books")).order_by(*BY_NAME)
+    search = " ".join(search.split())
+    if search:
+        qs = qs.filter(name__unaccent__icontains=search)
+    return qs
+
+
+def get_taxonomy(model, pk: int):
+    obj = taxonomy_queryset(model).filter(pk=pk).first()
+    if obj is None:
+        raise NotFound(TAXONOMY_NOT_FOUND[model])
+    return obj
+
+
+def _duplicate_name_error() -> ApiError:
+    return ApiError("VALIDATION_ERROR", details={"name": ["Tên này đã tồn tại."]})
+
+
+def _check_unique_name(model, name: str, exclude_pk: int | None = None) -> None:
+    if model not in UNIQUE_NAME_MODELS:
+        return
+    qs = model.objects.filter(name__iexact=name)
+    if exclude_pk is not None:
+        qs = qs.exclude(pk=exclude_pk)
+    if qs.exists():
+        raise _duplicate_name_error()
+
+
+@transaction.atomic
+def create_taxonomy(model, data: dict):
+    """Thêm thể loại (kèm slug tạo từ tên), tác giả hoặc NXB."""
+    _check_unique_name(model, data["name"])
+    for _ in range(SLUG_ATTEMPTS):
+        extra = {}
+        if model is Category:
+            slug_max = Category._meta.get_field("slug").max_length
+            extra["slug"] = make_slug(data["name"], Category, slug_max)
+        try:
+            with transaction.atomic():
+                obj = model.objects.create(**data, **extra)
+            break
+        except IntegrityError as exc:
+            # Trùng tên do thêm đồng thời → lỗi tên; trùng slug → thử slug khác
+            if model in UNIQUE_NAME_MODELS and model.objects.filter(name=data["name"]).exists():
+                raise _duplicate_name_error() from exc
+            if model is not Category:
+                raise
+    else:
+        raise _duplicate_name_error()
+    return get_taxonomy(model, obj.pk)
+
+
+@transaction.atomic
+def update_taxonomy(model, pk: int, data: dict):
+    """Sửa; slug thể loại giữ nguyên khi đổi tên. Đổi tên thì báo nội dung các sách đổi."""
+    obj = model.objects.select_for_update().filter(pk=pk).first()
+    if obj is None:
+        raise NotFound(TAXONOMY_NOT_FOUND[model])
+    if "name" in data:
+        _check_unique_name(model, data["name"], exclude_pk=pk)
+
+    changed = [name for name, value in data.items() if getattr(obj, name) != value]
+    if changed:
+        for name in changed:
+            setattr(obj, name, data[name])
+        try:
+            with transaction.atomic():
+                obj.save(update_fields=changed)
+        except IntegrityError as exc:
+            raise _duplicate_name_error() from exc
+
+    if "name" in changed:
+        # Tên được ghép vào văn bản TF-IDF của các sách đang hiển thị (sách bị ẩn không vào
+        # mô hình; khi hiện lại đã được báo)
+        notify_books_content_changed_on_commit(
+            obj.books.filter(is_active=True).values_list("id", flat=True)
+        )
+    return get_taxonomy(model, pk)
+
+
+@transaction.atomic
+def delete_taxonomy(model, pk: int) -> None:
+    """Chỉ xóa khi không còn sách liên kết, kể cả sách bị ẩn (02-database.md mục 6)."""
+    obj = model.objects.select_for_update().filter(pk=pk).first()
+    if obj is None:
+        raise NotFound(TAXONOMY_NOT_FOUND[model])
+
+    book_count = obj.books.count()
+    if book_count:
+        raise ApiError("IN_USE", details={"book_count": book_count})
+
+    _check_constraints_immediately()
+    try:
+        with transaction.atomic():
+            obj.delete()
+    except (ProtectedError, IntegrityError) as exc:
+        # Sách vừa được gắn vào đồng thời
+        raise ApiError("IN_USE", details={"book_count": obj.books.count()}) from exc
