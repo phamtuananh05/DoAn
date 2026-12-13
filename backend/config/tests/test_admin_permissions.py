@@ -8,13 +8,17 @@ import pytest
 from rest_framework.test import APIClient
 
 from accounts.factories import AdminFactory, UserFactory
+from accounts.models import User
 from catalog.factories import AuthorFactory, BookFactory, CategoryFactory, PublisherFactory
 from catalog.models import Book, Category
 from catalog.tests.conftest import auth_client
+from orders.factories import OrderFactory
+from orders.models import Order
+from reviews.factories import ReviewFactory
 
 pytestmark = pytest.mark.django_db
 
-# (phương thức, đường dẫn; {book}, {category}, {author}, {publisher} thay bằng id thật)
+# (phương thức, đường dẫn; {book}, {category}, ... thay bằng id thật, {order} bằng mã đơn)
 ENDPOINTS = [
     ("get", "/api/admin/books"),
     ("post", "/api/admin/books"),
@@ -33,6 +37,17 @@ ENDPOINTS = [
     ("post", "/api/admin/publishers"),
     ("patch", "/api/admin/publishers/{publisher}"),
     ("delete", "/api/admin/publishers/{publisher}"),
+    ("get", "/api/admin/orders"),
+    ("get", "/api/admin/orders/{order}"),
+    ("patch", "/api/admin/orders/{order}/status"),
+    ("get", "/api/admin/users"),
+    ("patch", "/api/admin/users/{user}"),
+    ("get", "/api/admin/reviews"),
+    ("patch", "/api/admin/reviews/{review}"),
+    ("get", "/api/admin/stats/overview"),
+    ("get", "/api/admin/stats/revenue"),
+    ("get", "/api/admin/stats/top-books"),
+    ("get", "/api/admin/stats/orders-by-status"),
 ]
 
 
@@ -43,6 +58,9 @@ def ids():
         "category": CategoryFactory().id,
         "author": AuthorFactory().id,
         "publisher": PublisherFactory().id,
+        "order": OrderFactory().code,
+        "user": UserFactory().id,
+        "review": ReviewFactory().id,
     }
 
 
@@ -81,3 +99,7 @@ def test_customer_cannot_change_data(ids):
     client.patch(f"/api/admin/books/{ids['book']}", {"title": "Bị sửa"}, format="json")
     assert Category.objects.filter(pk=ids["category"]).exists()
     assert Book.objects.get(pk=ids["book"]).title != "Bị sửa"
+    client.patch(f"/api/admin/orders/{ids['order']}/status", {"status": "confirmed"}, format="json")
+    client.patch(f"/api/admin/users/{ids['user']}", {"is_active": False}, format="json")
+    assert Order.objects.get(code=ids["order"]).status == "pending"
+    assert User.objects.get(pk=ids["user"]).is_active

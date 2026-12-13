@@ -94,6 +94,38 @@ def create_review(user, book_id: int, *, rating: int, comment: str) -> Review:
     return review
 
 
+def filter_admin_reviews(params: dict):
+    """Mọi đánh giá (cả của sách bị ẩn), mới nhất trước. Lọc ẩn/hiện, theo sách."""
+    reviews = Review.objects.select_related("user", "book")
+    if "is_visible" in params:
+        reviews = reviews.filter(is_visible=params["is_visible"])
+    if params.get("book"):
+        reviews = reviews.filter(book_id=params["book"])
+    return reviews.order_by("-created_at", "-id")
+
+
+@transaction.atomic
+def set_review_visibility(review_id: int, is_visible: bool) -> Review:
+    """Quản trị viên ẩn, hiện đánh giá (UC24), rồi tính lại điểm sách.
+
+    - Khóa dòng `books` trước khi ghi đánh giá, cùng thứ tự với update_review (khách giữ
+      khóa sách rồi mới ghi đánh giá); làm ngược lại có thể deadlock.
+    - Không khóa `users`; không xóa bộ nhớ đệm gợi ý (dòng `rating` vẫn giữ).
+    - Áp dụng cả với đánh giá của sách bị ẩn.
+    """
+    book_id = Review.objects.filter(pk=review_id).values_list("book_id", flat=True).first()
+    if book_id is None:
+        raise NotFound("Không tìm thấy đánh giá.")
+    list(Book.objects.select_for_update().filter(pk=book_id).values_list("id", flat=True))
+
+    review = Review.objects.select_related("user", "book").get(pk=review_id)
+    if review.is_visible != is_visible:
+        review.is_visible = is_visible
+        review.save(update_fields=["is_visible", "updated_at"])
+    recalculate_book_rating(book_id)
+    return review
+
+
 @transaction.atomic
 def update_review(user, review_id: int, changes: dict) -> Review:
     """Sửa đánh giá của chính mình (UC15).

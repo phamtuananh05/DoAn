@@ -5,11 +5,13 @@ Refresh token chỉ được trả cho view để đặt vào cookie httpOnly, k
 
 from django.contrib.auth.hashers import make_password
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from rest_framework import status
+from rest_framework.exceptions import NotFound
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.settings import api_settings as jwt_settings
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
-from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.tokens import RefreshToken, UntypedToken
 
 from accounts.models import User, UserPreferredCategory, normalize_email
 from config.exceptions import ApiError
@@ -80,11 +82,33 @@ def _token_invalid() -> ApiError:
     return ApiError("TOKEN_INVALID", status_code=status.HTTP_401_UNAUTHORIZED)
 
 
+def _raise_if_owner_locked(raw: str) -> None:
+    """Token bị từ chối nhưng chữ ký đúng, chưa hết hạn và thuộc tài khoản bị khóa → 403.
+
+    Khi quản trị viên khóa tài khoản, mọi refresh token bị blacklist (B09). Mục 1.2 vẫn yêu
+    cầu /api/auth/refresh trả ACCOUNT_LOCKED để frontend báo "tài khoản bị khóa".
+    UntypedToken kiểm tra chữ ký và hạn nhưng không kiểm tra blacklist.
+    """
+    try:
+        token = UntypedToken(raw)
+    except TokenError:
+        return
+    if token.get(jwt_settings.TOKEN_TYPE_CLAIM) != RefreshToken.token_type:
+        return
+    user = User.objects.filter(pk=token.get(jwt_settings.USER_ID_CLAIM)).first()
+    if user is not None:
+        ensure_active(user)
+
+
 def _parse_refresh_token(raw: str) -> RefreshToken:
-    """Hết hạn, sai chữ ký hoặc đã blacklist → 401 TOKEN_INVALID."""
+    """Hết hạn, sai chữ ký hoặc đã blacklist → 401 TOKEN_INVALID.
+
+    Riêng token đã blacklist của tài khoản bị khóa → 403 ACCOUNT_LOCKED.
+    """
     try:
         return RefreshToken(raw)
     except TokenError as exc:
+        _raise_if_owner_locked(raw)
         raise _token_invalid() from exc
 
 
@@ -139,6 +163,47 @@ def change_password(user: User, *, old_password: str, new_password: str) -> Refr
     user.save(update_fields=["password"])
     blacklist_all_refresh_tokens(user)
     return issue_refresh_token(user)
+
+
+# ===== Quản trị (03-api.md mục 10.2, UC23) =====
+
+
+def filter_admin_users(params: dict):
+    """Mọi người dùng, mới nhất trước. Lọc vai trò, trạng thái; tìm email, họ tên không dấu, SĐT."""
+    users = User.objects.all()
+    if params.get("role"):
+        users = users.filter(role=params["role"])
+    if "is_active" in params:
+        users = users.filter(is_active=params["is_active"])
+    keyword = params.get("search", "").strip()
+    if keyword:
+        users = users.filter(
+            Q(email__icontains=keyword)
+            | Q(full_name__unaccent__icontains=keyword)
+            | Q(phone__icontains=keyword)
+        )
+    return users.order_by("-date_joined", "-id")
+
+
+@transaction.atomic
+def set_user_active(actor: User, user_id: int, is_active: bool) -> User:
+    """Khóa hoặc mở khóa tài khoản (BR02).
+
+    - Tự khóa chính mình → CANNOT_LOCK_SELF; quản trị viên khóa được quản trị viên khác.
+    - Khóa thì blacklist mọi refresh token của người đó trong cùng transaction; access token
+      cũ bị lớp xác thực chặn ngay (ACCOUNT_LOCKED). Mở khóa không khôi phục token cũ.
+    """
+    if user_id == actor.pk and not is_active:
+        raise ApiError("CANNOT_LOCK_SELF")
+    user = User.objects.select_for_update().filter(pk=user_id).first()
+    if user is None:
+        raise NotFound("Không tìm thấy người dùng.")
+    if user.is_active != is_active:
+        user.is_active = is_active
+        user.save(update_fields=["is_active"])
+    if not is_active:
+        blacklist_all_refresh_tokens(user)
+    return user
 
 
 def _replace_preferred_categories(user: User, category_ids: list[int]) -> None:

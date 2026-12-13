@@ -34,7 +34,7 @@
   - Mỗi request có token đều kiểm tra `is_active` của người dùng. Tài khoản bị khóa: mọi API cần đăng nhập và cả `/api/auth/refresh` đều trả **403 `ACCOUNT_LOCKED`** (kể cả khi access token còn hạn).
   - Khi quản trị viên khóa tài khoản: blacklist **toàn bộ** refresh token của người đó.
   - Đăng nhập đúng mật khẩu mới báo `ACCOUNT_LOCKED`; sai mật khẩu luôn trả `INVALID_CREDENTIALS` (không lộ trạng thái tài khoản).
-- **Lỗi ở `/api/auth/refresh`:** thiếu cookie trả 401 `NOT_AUTHENTICATED`; token hỏng, hết hạn hoặc đã blacklist trả 401 `TOKEN_INVALID`. Mọi lỗi đều kèm lệnh xóa cookie, **trừ** 403 `CSRF_HEADER_MISSING` (request có thể do trang web lạ gửi, không được làm người dùng bị đăng xuất).
+- **Lỗi ở `/api/auth/refresh`:** thiếu cookie trả 401 `NOT_AUTHENTICATED`; token hỏng, hết hạn hoặc đã blacklist trả 401 `TOKEN_INVALID`, riêng token đã blacklist (chữ ký đúng, còn hạn) của tài khoản bị khóa trả 403 `ACCOUNT_LOCKED`. Mọi lỗi đều kèm lệnh xóa cookie, **trừ** 403 `CSRF_HEADER_MISSING` (request có thể do trang web lạ gửi, không được làm người dùng bị đăng xuất).
 - **Đổi mật khẩu:** blacklist mọi refresh token khác của người dùng; phiên hiện tại được cấp access token và cookie refresh token mới.
 - `localStorage` **chỉ** dùng cho dữ liệu của khách vãng lai: giỏ hàng, thể loại quan tâm, lịch sử tìm kiếm. Không lưu token.
 
@@ -523,7 +523,40 @@ Mọi API quản trị: chưa đăng nhập trả 401 `NOT_AUTHENTICATED`; khác
 | `shipping` | `completed` | | Ghi `completed_at`, cộng `sold_count` |
 | `completed`, `cancelled` | (không đổi được) | | |
 
-Chuyển đổi không hợp lệ trả 400 với `code = INVALID_STATUS_TRANSITION`.
+Chuyển đổi không hợp lệ trả 400 với `code = INVALID_STATUS_TRANSITION`, `details = { "from": "<trạng thái hiện tại>", "to": "<trạng thái gửi lên>" }`. `status` ngoài 5 giá trị trả `VALIDATION_ERROR`.
+
+**Đơn hàng:**
+- `GET /api/admin/orders`: phân trang, mới nhất trước.
+  - `?status=`: một trong 5 trạng thái.
+  - `?search=`: mã đơn (một phần, không phân biệt hoa thường), tên người nhận (không dấu), số điện thoại người nhận.
+  - `?from=&to=`: ngày đặt `YYYY-MM-DD` theo giờ Việt Nam, tính cả hai đầu; gửi một hoặc cả hai; `from > to` → 400.
+  - Mỗi đơn có định dạng của lịch sử đơn (mục 7), thêm `recipient_name`, `recipient_phone`, `user: { id, email, full_name }`.
+- `GET /api/admin/orders/{code}` và kết quả của `PATCH .../status`: định dạng chi tiết đơn (mục 7, đúng snapshot), thêm `user`. Mã lạ → 404.
+- **Thứ tự khóa** (`users` → `orders` → `books`):
+  - Hủy gọi `cancel_order` với `{pending, confirmed}`. Đơn vừa đổi trạng thái trong lúc chờ khóa thì trả `INVALID_STATUS_TRANSITION`.
+  - Chuyển khác khóa chủ đơn rồi khóa dòng đơn, kiểm tra trạng thái trên dòng đã khóa.
+  - `completed`: ghi `completed_at`, khóa sách theo `id` tăng dần và cộng `sold_count` (kể cả sách đang ẩn). Không chạm `books.updated_at`, không đổi tồn kho.
+
+**Người dùng:**
+- `GET /api/admin/users`: phân trang, mới nhất trước (`date_joined`).
+  - `?role=customer|admin`, `?is_active=true|false`.
+  - `?search=`: email, họ tên (không dấu), số điện thoại.
+  - Mỗi dòng: `id, email, full_name, phone, role, is_active, date_joined`.
+- `PATCH /api/admin/users/{id}` `{ "is_active": bool }`: trả dòng người dùng như trên.
+  - Tự khóa chính mình → 400 `CANNOT_LOCK_SELF`; mở khóa chính mình không có gì thay đổi (200).
+  - Quản trị viên khóa được quản trị viên khác.
+  - Khóa: blacklist mọi refresh token trong cùng transaction. Access token còn hạn bị chặn ngay (403 `ACCOUNT_LOCKED`); `/api/auth/refresh` với token đã bị blacklist của tài khoản bị khóa cũng trả 403 `ACCOUNT_LOCKED` (mục 1.2).
+  - Mở khóa không khôi phục token cũ: người dùng phải đăng nhập lại.
+  - Không tồn tại → 404.
+
+**Đánh giá:**
+- `GET /api/admin/reviews`: phân trang, mới nhất trước, gồm cả đánh giá của sách bị ẩn.
+  - `?is_visible=true|false`, `?book=<id sách>`.
+  - Mỗi dòng: `id, rating, comment, is_visible, created_at, updated_at, user { id, email, full_name }, book { id, title, slug }`.
+- `PATCH /api/admin/reviews/{id}` `{ "is_visible": bool }`: trả dòng đánh giá như trên.
+  - Một transaction: **khóa dòng `books` trước** (cùng thứ tự với khách sửa đánh giá ở mục 8, tránh deadlock), đổi `is_visible`, tính lại `avg_rating`, `rating_count`.
+  - Không đổi dòng `rating` trong `user_interactions`, không xóa bộ nhớ đệm gợi ý.
+  - Áp dụng cả với sách bị ẩn. Không tồn tại → 404.
 
 ### 10.3. Mô hình gợi ý
 
@@ -552,3 +585,40 @@ Lần huấn luyện ở trạng thái `running` quá 30 phút (`settings.RECOMM
 - Không truyền `from`, `to` thì mặc định **30 ngày gần nhất** (theo múi giờ `Asia/Ho_Chi_Minh`).
 - **Kỳ trước** (trong `overview`) = khoảng thời gian cùng độ dài, nằm ngay trước khoảng đang xem.
 - Dữ liệu mô phỏng **được tính** vào thống kê.
+
+**Tham số `from`, `to`:**
+- Ngày `YYYY-MM-DD` theo giờ Việt Nam, tính cả hai đầu.
+- Gửi cả hai hoặc không gửi. Không gửi thì `to` = hôm nay, `from` = hôm nay − 29 ngày.
+- Thiếu một trong hai, sai định dạng, `from > to` → 400 `VALIDATION_ERROR`.
+
+**`overview`:** kỳ trước = cùng số ngày, kết thúc ngay trước `from`. Trả về:
+```json
+{
+  "period": { "from": "2026-12-01", "to": "2026-12-10" },
+  "previous_period": { "from": "2026-11-21", "to": "2026-11-30" },
+  "revenue": { "value": 150000, "previous": 100000, "change_percent": 50.0 },
+  "orders": { "value": 12, "previous": 0, "change_percent": null },
+  "new_customers": { "value": 3, "previous": 4, "change_percent": -25.0 },
+  "books": 120
+}
+```
+- `orders`: đơn **tạo** trong kỳ, mọi trạng thái. `new_customers`: tài khoản `customer` theo `date_joined`. `books`: số sách đang hiển thị hiện tại, không so sánh kỳ trước.
+- `change_percent = (value − previous) / previous × 100`, làm tròn 1 chữ số thập phân. **Kỳ trước bằng 0 thì `change_percent = null`** (không chia cho 0); frontend hiển thị "—".
+
+**`revenue`:** `group_by=day|month` (mặc định `day`). Trả về danh sách theo thời gian tăng dần, **điền 0** cho ngày hoặc tháng không có đơn:
+```json
+[{ "period": "2026-12-01", "revenue": 150000, "orders": 2 }]
+```
+- `period` dạng `YYYY-MM-DD` (theo ngày) hoặc `YYYY-MM` (theo tháng); `orders` là số đơn hoàn thành.
+- Theo ngày tối đa 366 ngày, quá thì trả 400 (chọn theo tháng).
+
+**`top-books`:** `limit` mặc định 10, từ 1 đến 50. Sắp theo tổng `quantity` giảm dần, bằng nhau thì theo `id` sách. Gồm cả sách đã ẩn (`is_active` cho biết):
+```json
+[{ "book": { "id": 1, "title": "...", "slug": "...", "cover_image": null, "is_active": true }, "quantity": 5, "revenue": 210000 }]
+```
+- `revenue` của sách = Σ `unit_price × quantity` (snapshot) trong các đơn được tính.
+
+**`orders-by-status`:** toàn thời gian, luôn đủ 5 trạng thái theo thứ tự vòng đời:
+```json
+[{ "status": "pending", "count": 2 }, { "status": "confirmed", "count": 0 }, ...]
+```

@@ -21,6 +21,10 @@ urlpatterns = [
     path("api/", include("orders.urls")),
     path("api/", include("reviews.urls")),
     path("api/admin/", include("catalog.admin_urls")),
+    path("api/admin/", include("orders.admin_urls")),
+    path("api/admin/", include("accounts.admin_urls")),
+    path("api/admin/", include("reviews.admin_urls")),
+    path("api/admin/stats/", include("stats.urls")),
     path("api/", include(router.urls)),
 ]
 

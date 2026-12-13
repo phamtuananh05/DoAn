@@ -9,15 +9,17 @@ Thứ tự khóa cố định để tránh deadlock: `users` → `orders` → `b
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import timedelta
 
 from django.conf import settings
 from django.db import connection, transaction
-from django.db.models import F, Prefetch
+from django.db.models import F, Prefetch, Q
 from django.utils import timezone
 from rest_framework.exceptions import NotFound
 
 from accounts.services import lock_user
 from catalog.models import Book
+from config.dates import day_start
 from config.exceptions import ApiError
 from interactions.models import UserInteraction
 from interactions.services import record_interaction
@@ -225,3 +227,92 @@ def get_customer_order(user, code: str) -> Order:
     if order is None:
         raise NotFound("Không tìm thấy đơn hàng.")
     return order
+
+
+# ===== Quản trị (03-api.md mục 10.2, UC22) =====
+
+S = Order.Status
+# Chuyển đổi quản trị viên được làm; completed, cancelled là trạng thái cuối
+ADMIN_TRANSITIONS = {
+    S.PENDING: {S.CONFIRMED, S.CANCELLED},
+    S.CONFIRMED: {S.SHIPPING, S.CANCELLED},
+    S.SHIPPING: {S.COMPLETED},
+}
+
+
+def _invalid_transition(from_status: str, to_status: str) -> ApiError:
+    return ApiError("INVALID_STATUS_TRANSITION", details={"from": from_status, "to": to_status})
+
+
+def filter_admin_orders(params: dict):
+    """Mọi đơn, mới nhất trước. Lọc trạng thái, từ khóa, khoảng ngày đặt (giờ Việt Nam)."""
+    orders = orders_with_items().select_related("user")
+    if params.get("status"):
+        orders = orders.filter(status=params["status"])
+    keyword = params.get("search", "").strip()
+    if keyword:
+        orders = orders.filter(
+            Q(code__icontains=keyword)
+            | Q(recipient_name__unaccent__icontains=keyword)
+            | Q(recipient_phone__icontains=keyword)
+        )
+    if params.get("from"):
+        orders = orders.filter(created_at__gte=day_start(params["from"]))
+    if params.get("to"):
+        orders = orders.filter(created_at__lt=day_start(params["to"] + timedelta(days=1)))
+    return orders.order_by("-created_at", "-id")
+
+
+def get_admin_order(code: str) -> Order:
+    order = orders_with_items().select_related("user").filter(code=code).first()
+    if order is None:
+        raise NotFound("Không tìm thấy đơn hàng.")
+    return order
+
+
+def admin_update_order_status(code: str, new_status: str) -> Order:
+    """Quản trị viên đổi trạng thái đơn theo ADMIN_TRANSITIONS.
+
+    - Hủy: gọi cancel_order với {pending, confirmed} (cancel_order tự khóa users → orders →
+      books). Nếu trong lúc chờ khóa đơn đã đổi trạng thái thì CANNOT_CANCEL được đổi thành
+      INVALID_STATUS_TRANSITION.
+    - Chuyển khác: khóa chủ đơn, khóa dòng đơn, kiểm tra trên dòng đã khóa.
+    """
+    row = Order.objects.filter(code=code).values("id", "user_id").first()
+    if row is None:
+        raise NotFound("Không tìm thấy đơn hàng.")
+
+    if new_status == S.CANCELLED:
+        try:
+            cancel_order(row["id"], allowed_statuses={S.PENDING, S.CONFIRMED})
+        except ApiError as exc:
+            if exc.error_code != "CANNOT_CANCEL":
+                raise
+            raise _invalid_transition(exc.details["status"], new_status) from exc
+    else:
+        _advance_order(row["id"], row["user_id"], new_status)
+    return get_admin_order(code)
+
+
+@transaction.atomic
+def _advance_order(order_id: int, user_id: int, new_status: str) -> None:
+    """confirmed, shipping, completed. Thứ tự khóa users → orders → books."""
+    lock_user(user_id)
+    order = Order.objects.select_for_update().get(pk=order_id)
+    if new_status not in ADMIN_TRANSITIONS.get(order.status, set()):
+        raise _invalid_transition(order.status, new_status)
+
+    order.status = new_status
+    fields = ["status", "updated_at"]
+    if new_status == S.COMPLETED:
+        order.completed_at = timezone.now()
+        fields.append("completed_at")
+        sold = {}
+        for item in order.items.all():
+            sold[item.book_id] = sold.get(item.book_id, 0) + item.quantity
+        book_ids = sorted(sold)
+        list(Book.objects.select_for_update().filter(pk__in=book_ids).order_by("id"))
+        for book_id in book_ids:
+            # update() không chạm updated_at (cột báo nội dung sách thay đổi cho TF-IDF)
+            Book.objects.filter(pk=book_id).update(sold_count=F("sold_count") + sold[book_id])
+    order.save(update_fields=fields)

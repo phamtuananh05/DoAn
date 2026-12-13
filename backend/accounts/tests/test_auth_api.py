@@ -3,7 +3,7 @@
 from datetime import timedelta
 
 import pytest
-from rest_framework_simplejwt.tokens import AccessToken
+from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from accounts.factories import UserFactory
 from accounts.models import User
@@ -288,3 +288,25 @@ def test_logout_with_garbage_cookie_still_succeeds(client):
     response = client.post("/api/auth/logout", **XRW)
     assert response.status_code == 204
     assert is_cookie_cleared(response)
+
+
+def test_refresh_blacklisted_token_of_locked_account(client, user):
+    """Quản trị viên khóa thì mọi refresh token bị blacklist; refresh vẫn báo ACCOUNT_LOCKED."""
+    raw = refresh_cookie_value(do_login(client))
+    User.objects.filter(pk=user.pk).update(is_active=False)
+    RefreshToken(raw).blacklist()
+    response = client.post("/api/auth/refresh", **XRW)
+    assert response.status_code == 403
+    assert error_code(response) == "ACCOUNT_LOCKED"
+    assert is_cookie_cleared(response)
+
+
+@pytest.mark.parametrize("kind", ["bad_signature", "access_token"])
+def test_refresh_forged_token_of_locked_account_does_not_reveal_lock(client, user, kind):
+    token = RefreshToken.for_user(user)
+    User.objects.filter(pk=user.pk).update(is_active=False)
+    raw = str(token)[:-4] + "abcd" if kind == "bad_signature" else str(token.access_token)
+    client.cookies[COOKIE_NAME] = raw
+    response = client.post("/api/auth/refresh", **XRW)
+    assert response.status_code == 401
+    assert error_code(response) == "TOKEN_INVALID"
