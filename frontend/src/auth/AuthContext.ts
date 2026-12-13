@@ -14,6 +14,8 @@ export interface AuthContextValue {
   // Đăng nhập và chạy luồng sau đăng nhập; lỗi API được ném lại cho form xử lý
   login: (payload: LoginPayload) => Promise<User>
   logout: () => Promise<void>
+  // Thay thông tin người dùng sau khi sửa hồ sơ (tên ở header đổi ngay)
+  updateUser: (user: User) => void
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null)

@@ -1,5 +1,13 @@
 import type { CategoryBrief } from '../types/catalog'
-import type { LoginPayload, LoginResponse, RegisterPayload, User } from '../types/auth'
+import type {
+  ChangePasswordPayload,
+  LoginPayload,
+  LoginResponse,
+  ProfileUpdatePayload,
+  RefreshResponse,
+  RegisterPayload,
+  User,
+} from '../types/auth'
 import { apiClient, LOGIN_URL, refreshAccessToken } from './client'
 import { clearAccessToken, setAccessToken } from './tokenStore'
 
@@ -32,6 +40,18 @@ export async function logout(): Promise<void> {
 export async function getMe(): Promise<User> {
   const response = await apiClient.get<User>('/me')
   return response.data
+}
+
+export async function updateMe(payload: ProfileUpdatePayload): Promise<User> {
+  const response = await apiClient.patch<User>('/me', payload)
+  return response.data
+}
+
+// Server thu hồi các phiên khác, trả access mới và đặt lại cookie refresh token (03-api.md mục 2).
+// Access mới chỉ giữ trong bộ nhớ.
+export async function changePassword(payload: ChangePasswordPayload): Promise<void> {
+  const response = await apiClient.post<RefreshResponse>('/me/change-password', payload)
+  setAccessToken(response.data.access)
 }
 
 export async function getPreferredCategories(): Promise<CategoryBrief[]> {

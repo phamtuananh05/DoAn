@@ -164,7 +164,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - *Tiêu chí:* access token hết hạn thì tự làm mới mà người dùng không thấy lỗi; tải lại trang vẫn giữ đăng nhập; không có token nào trong `localStorage`.
   - *Chia hai phần:* **B10a** (Vitest, kiểu TypeScript dùng chung, Axios Interceptor, `localStorage` khách vãng lai), nhật ký `nhat-ky/B10a.md`; **B10b** (router, layout, `AuthProvider` khôi phục phiên, phân quyền route, trang đăng nhập tối giản, luồng sau đăng nhập), nhật ký `nhat-ky/B10b.md`.
 
-- [ ] **B11. Giao diện khách hàng**
+- [x] **B11. Giao diện khách hàng**
   - Trang chủ (tạm hiển thị sách mới), danh sách và bộ lọc, chi tiết sách, giỏ hàng, thanh toán, đơn hàng, yêu thích, tài khoản, đăng ký; hoàn thiện giao diện trang đăng nhập (B10 đã có bản tối giản).
   - Trang có dữ liệu cá nhân hóa (trang chủ, chi tiết sách, gợi ý) chỉ gọi API khi `status` của `AuthProvider` khác `'loading'`, để request có token ngay lần đầu.
   - Trang cần đăng nhập (thanh toán, đơn hàng, yêu thích, tài khoản) đặt dưới `RequireAuth`. Trang giỏ hàng công khai (BR03): khách vãng lai đọc giỏ trong `localStorage`, bấm "Đặt hàng" thì chuyển đến trang đăng nhập (BR05).

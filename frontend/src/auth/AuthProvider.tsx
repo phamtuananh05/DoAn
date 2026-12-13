@@ -63,9 +63,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setState((prev) => (prev.notice ? { ...prev, notice: null } : prev))
   }, [])
 
+  const updateUser = useCallback((user: User) => {
+    // Chỉ cập nhật khi vẫn là người đang đăng nhập (phiên có thể đã đổi trong lúc chờ API)
+    setState((prev) => (prev.status === 'authenticated' && prev.user?.id === user.id ? { ...prev, user } : prev))
+  }, [])
+
   const value = useMemo<AuthContextValue>(
-    () => ({ ...state, login, logout, clearNotice }),
-    [state, login, logout, clearNotice],
+    () => ({ ...state, login, logout, clearNotice, updateUser }),
+    [state, login, logout, clearNotice, updateUser],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

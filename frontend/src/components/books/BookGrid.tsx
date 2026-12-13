@@ -12,12 +12,15 @@ export function BookGrid({
   onRetry,
   empty,
   skeletonCount = 10,
+  renderAction,
 }: {
   books: BookSummary[] | null | undefined
   error?: unknown
   onRetry?: () => void
   empty: ReactNode
   skeletonCount?: number
+  // Nút đặt dưới từng thẻ (ngoài liên kết của thẻ), ví dụ "Bỏ yêu thích"
+  renderAction?: (book: BookSummary) => ReactNode
 }) {
   if (error) return <ErrorState error={error} onRetry={onRetry} />
   if (!books) {
@@ -33,8 +36,11 @@ export function BookGrid({
   return (
     <ul className={GRID_CLASSES}>
       {books.map((book) => (
-        <li key={book.id}>
-          <BookCard book={book} />
+        <li key={book.id} className="flex flex-col gap-2">
+          <div className="flex-1">
+            <BookCard book={book} />
+          </div>
+          {renderAction?.(book)}
         </li>
       ))}
     </ul>

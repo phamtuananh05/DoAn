@@ -1,6 +1,7 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 
-// Chọn số lượng: − số +; chặn trong [1, max] (max là tồn kho)
+// Chọn số lượng: − số +; chặn trong [1, max] (max là tồn kho).
+// Nút −/+ báo ngay; gõ tay chỉ báo khi rời ô hoặc nhấn Enter (gõ "10" không gửi "1" rồi "10").
 export function QuantityStepper({
   value,
   max,
@@ -20,10 +21,28 @@ export function QuantityStepper({
   const id = useId()
   const upper = Math.max(1, max)
   const suffix = itemName ? ` ${itemName}` : ''
+  // Chữ đang gõ trong ô; đồng bộ lại khi giá trị từ ngoài đổi (nút −/+, server trả giỏ mới)
+  const [draft, setDraft] = useState(String(value))
+  const [lastValue, setLastValue] = useState(value)
+  if (lastValue !== value) {
+    setLastValue(value)
+    setDraft(String(value))
+  }
 
   function commit(next: number) {
-    if (Number.isNaN(next)) return
-    onChange(Math.min(upper, Math.max(1, Math.trunc(next))))
+    const clamped = Math.min(upper, Math.max(1, Math.trunc(next)))
+    setDraft(String(clamped))
+    if (clamped !== value) onChange(clamped)
+  }
+
+  // Rời ô hoặc Enter: số hợp lệ thì báo, rỗng hoặc sai thì trả về giá trị cũ
+  function commitDraft() {
+    const next = Number(draft)
+    if (draft.trim() === '' || !Number.isFinite(next)) {
+      setDraft(String(value))
+      return
+    }
+    commit(next)
   }
 
   const buttonClasses =
@@ -51,9 +70,16 @@ export function QuantityStepper({
           inputMode="numeric"
           min={1}
           max={upper}
-          value={value}
+          value={draft}
           disabled={disabled}
-          onChange={(e) => commit(e.target.valueAsNumber)}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commitDraft}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              commitDraft()
+            }
+          }}
           className="h-10 w-14 border-x border-border-strong bg-surface text-center text-base text-text [appearance:textfield] focus:outline-2 focus:outline-primary [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         />
         <button

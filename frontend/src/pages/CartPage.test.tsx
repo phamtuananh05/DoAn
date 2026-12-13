@@ -161,6 +161,72 @@ describe('giỏ hàng của khách hàng', () => {
     expect(router.state.location.pathname).toBe('/checkout')
   })
 
+  describe('gõ số lượng trực tiếp vào ô', () => {
+    async function openWithStock(stock: number) {
+      loggedInAs()
+      vi.mocked(getCart).mockResolvedValue({ items: [makeCartLine({ stock })], subtotal: 86000 })
+      await openCart()
+      return screen.findByLabelText('Số lượng Đắc Nhân Tâm')
+    }
+
+    it('gõ "10" chỉ gửi khi rời ô, gửi đúng quantity = 10 một lần', async () => {
+      const user = userEvent.setup()
+      const input = await openWithStock(20)
+      vi.mocked(updateCartItem).mockResolvedValue({
+        items: [makeCartLine({ stock: 20 }, { quantity: 10 })],
+        subtotal: 860000,
+      })
+
+      await user.clear(input)
+      await user.type(input, '10')
+      expect(updateCartItem).not.toHaveBeenCalled()
+
+      await user.tab()
+      expect(updateCartItem).toHaveBeenCalledTimes(1)
+      expect(updateCartItem).toHaveBeenCalledWith(5, 10)
+      expect(await screen.findByText('860.000đ', { selector: 'aside span' })).toBeInTheDocument()
+    })
+
+    it('nhấn Enter thì gửi ngay', async () => {
+      const user = userEvent.setup()
+      const input = await openWithStock(20)
+      vi.mocked(updateCartItem).mockResolvedValue({
+        items: [makeCartLine({ stock: 20 }, { quantity: 4 })],
+        subtotal: 344000,
+      })
+
+      await user.clear(input)
+      await user.type(input, '4{Enter}')
+      expect(updateCartItem).toHaveBeenCalledTimes(1)
+      expect(updateCartItem).toHaveBeenCalledWith(5, 4)
+    })
+
+    it('xóa trống rồi rời ô thì trả về số cũ, không gửi', async () => {
+      const user = userEvent.setup()
+      const input = await openWithStock(20)
+
+      await user.clear(input)
+      await user.tab()
+      expect(input).toHaveValue(1)
+      expect(updateCartItem).not.toHaveBeenCalled()
+    })
+
+    it('gõ vượt tồn kho thì gửi số tối đa bằng tồn kho', async () => {
+      const user = userEvent.setup()
+      const input = await openWithStock(5)
+      vi.mocked(updateCartItem).mockResolvedValue({
+        items: [makeCartLine({ stock: 5 }, { quantity: 5 })],
+        subtotal: 430000,
+      })
+
+      await user.clear(input)
+      await user.type(input, '12')
+      await user.tab()
+      expect(updateCartItem).toHaveBeenCalledTimes(1)
+      expect(updateCartItem).toHaveBeenCalledWith(5, 5)
+    })
+  })
+
   it('server báo OUT_OF_STOCK khi sửa số lượng: hiện lỗi và tải lại giỏ', async () => {
     const user = userEvent.setup()
     loggedInAs()

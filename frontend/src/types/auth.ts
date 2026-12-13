@@ -25,6 +25,18 @@ export interface RegisterPayload {
   preferred_category_ids?: number[]
 }
 
+// PATCH /api/me: chỉ gửi các trường muốn sửa
+export interface ProfileUpdatePayload {
+  full_name?: string
+  phone?: string
+  address?: string
+}
+
+export interface ChangePasswordPayload {
+  old_password: string
+  new_password: string
+}
+
 export interface LoginResponse {
   access: string
   user: User

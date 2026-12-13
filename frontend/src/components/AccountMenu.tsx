@@ -5,7 +5,7 @@ import { ChevronDownIcon, UserIcon } from './icons'
 
 const ITEM_CLASSES = 'block w-full px-4 py-2.5 text-left text-base text-text hover:bg-surface-muted'
 
-// Menu tài khoản ở header (đã đăng nhập). B11d thêm Tài khoản.
+// Menu tài khoản ở header (đã đăng nhập)
 export function AccountMenu() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
@@ -67,14 +67,22 @@ export function AccountMenu() {
           className="absolute right-0 z-40 mt-2 w-56 overflow-hidden rounded-card border border-border bg-surface py-1 shadow-lg"
         >
           <p className="truncate border-b border-border px-4 py-2 text-sm text-text-muted">{user.email}</p>
+          <Link role="menuitem" to="/account" className={ITEM_CLASSES}>
+            Tài khoản
+          </Link>
           {user.role === 'admin' ? (
             <Link role="menuitem" to="/admin" className={ITEM_CLASSES}>
               Trang quản trị
             </Link>
           ) : (
-            <Link role="menuitem" to="/orders" className={ITEM_CLASSES}>
-              Đơn hàng của tôi
-            </Link>
+            <>
+              <Link role="menuitem" to="/orders" className={ITEM_CLASSES}>
+                Đơn hàng của tôi
+              </Link>
+              <Link role="menuitem" to="/wishlist" className={ITEM_CLASSES}>
+                Sách yêu thích
+              </Link>
+            </>
           )}
           <button role="menuitem" type="button" onClick={handleLogout} className={`${ITEM_CLASSES} text-danger`}>
             Đăng xuất

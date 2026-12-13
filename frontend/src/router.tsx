@@ -1,6 +1,7 @@
 import { createBrowserRouter, type RouteObject } from 'react-router'
 import { AdminHomePage } from './admin/AdminHomePage'
 import { AdminLayout } from './components/AdminLayout'
+import { AccountPage } from './pages/AccountPage'
 import { CustomerLayout } from './components/CustomerLayout'
 import { RequireAdmin } from './components/RequireAdmin'
 import { RequireAuth } from './components/RequireAuth'
@@ -15,6 +16,7 @@ import { NotFoundPage } from './pages/NotFoundPage'
 import { OrderDetailPage } from './pages/OrderDetailPage'
 import { OrdersPage } from './pages/OrdersPage'
 import { RegisterPage } from './pages/RegisterPage'
+import { WishlistPage } from './pages/WishlistPage'
 
 // Khu khách hàng và khu quản trị tách riêng; B11/B12 thêm trang vào hai nhánh này.
 // Trang cần đăng nhập của khách hàng (B11) đặt dưới <RequireAuth />.
@@ -38,6 +40,8 @@ export const routes: RouteObject[] = [
               { path: 'checkout', element: <CheckoutPage /> },
               { path: 'orders', element: <OrdersPage /> },
               { path: 'orders/:code', element: <OrderDetailPage /> },
+              { path: 'wishlist', element: <WishlistPage /> },
+              { path: 'account', element: <AccountPage /> },
             ],
           },
           { path: '*', element: <NotFoundPage /> },

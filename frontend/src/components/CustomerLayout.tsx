@@ -3,7 +3,7 @@ import { useAuth } from '../hooks/useAuth'
 import { AccountMenu } from './AccountMenu'
 import { CategoryChooser } from './CategoryChooser'
 import { useCart } from '../hooks/useCart'
-import { BookIcon, CartIcon } from './icons'
+import { BookIcon, CartIcon, HeartIcon } from './icons'
 import { SearchBox } from './SearchBox'
 import { buttonClasses } from './ui/buttonClasses'
 
@@ -40,6 +40,20 @@ function CartLink() {
   )
 }
 
+// Sách yêu thích; khách vãng lai bấm vào thì RequireAuth đưa tới trang đăng nhập (BR10).
+// Khách vãng lai trên điện thoại không hiện (header còn hai nút Đăng nhập, Đăng ký, tránh tràn ngang).
+function WishlistLink({ compactHidden }: { compactHidden: boolean }) {
+  return (
+    <Link
+      to="/wishlist"
+      aria-label="Sách yêu thích"
+      className={`${compactHidden ? 'hidden sm:flex' : 'flex'} h-10 w-10 items-center justify-center rounded-control text-text hover:bg-surface-muted`}
+    >
+      <HeartIcon width={22} height={22} />
+    </Link>
+  )
+}
+
 export function CustomerLayout() {
   const { status, user } = useAuth()
   const { pathname, search } = useLocation()
@@ -54,7 +68,12 @@ export function CustomerLayout() {
           </Link>
           <SearchBox className="hidden flex-1 md:block" />
           <nav aria-label="Tài khoản" className="ml-auto flex items-center gap-1 sm:gap-2">
-            {status !== 'loading' && user?.role !== 'admin' && <CartLink />}
+            {status !== 'loading' && user?.role !== 'admin' && (
+              <>
+                <WishlistLink compactHidden={status === 'guest'} />
+                <CartLink />
+              </>
+            )}
             {status === 'guest' && (
               <>
                 <Link to={authLink('/login', pathname, search)} className={buttonClasses('ghost', 'sm')}>
