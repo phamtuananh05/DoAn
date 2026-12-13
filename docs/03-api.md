@@ -138,6 +138,7 @@ Quy tắc này nằm trong **một hàm dùng chung** (ví dụ `orders/services
 | `full_name`, `recipient_name` | Bắt buộc, không rỗng sau khi bỏ khoảng trắng đầu cuối, tối đa 100 ký tự |
 | `phone`, `recipient_phone` | Số điện thoại Việt Nam: đúng 10 chữ số, bắt đầu bằng `0` |
 | `shipping_address` | Bắt buộc, không rỗng, tối đa 255 ký tự |
+| `note` (đơn hàng) | Tùy chọn (`null` hoặc rỗng được), bỏ khoảng trắng đầu cuối, tối đa 500 ký tự |
 | `quantity` | Số nguyên ≥ 1 |
 | `rating` | Số nguyên 1–5 |
 
@@ -314,6 +315,54 @@ Giỏ hàng của khách vãng lai lưu trên trình duyệt (BR03). Các API d�
 
 Chi tiết đơn (khách hàng và quản trị viên) hiển thị theo quy tắc snapshot ở `02-database.md` mục 2: mỗi dòng sách trả `book_title`, `unit_price`, `quantity` từ snapshot, kèm `book_slug` và `cover_image` lấy từ sách hiện tại; `book_slug = null` nếu sách đã bị ẩn.
 
+Đơn của khách hàng khác, hoặc mã đơn không tồn tại, trả 404 `NOT_FOUND` (không lộ mã đơn có tồn tại hay không).
+
+**`GET /api/checkout/summary`:**
+
+```json
+{
+  "items": [ { "book": { ... }, "quantity": 2, "line_total": 172000, "is_available": true, "stock": 24 } ],
+  "subtotal": 172000,
+  "shipping_fee": 30000,
+  "total_amount": 202000,
+  "recipient_name": "Nguyễn Văn A",
+  "recipient_phone": "0912345678",
+  "shipping_address": "12 Trần Phú, Hà Đông, Hà Nội"
+}
+```
+
+- `items` cùng định dạng dòng giỏ (mục 5); `subtotal` chỉ tính sách còn hiển thị; `total_amount = subtotal + shipping_fee`.
+- `recipient_*` lấy từ hồ sơ (`full_name`, `phone`, `address`); hồ sơ chưa có thì là chuỗi rỗng.
+- Giỏ rỗng vẫn trả 200 với `items = []`; `CART_EMPTY` chỉ trả ở `POST /api/orders`.
+
+**Chi tiết đơn** (`POST /api/orders` trả 201, `GET /api/orders/{code}` và `POST /api/orders/{code}/cancel` trả 200, cùng định dạng):
+
+```json
+{
+  "code": "DH20270115000123",
+  "status": "pending",
+  "recipient_name": "Nguyễn Văn A",
+  "recipient_phone": "0912345678",
+  "shipping_address": "12 Trần Phú, Hà Đông, Hà Nội",
+  "note": "",
+  "payment_method": "COD",
+  "subtotal": 172000,
+  "shipping_fee": 30000,
+  "total_amount": 202000,
+  "created_at": "...",
+  "completed_at": null,
+  "cancelled_at": null,
+  "items": [
+    { "book_id": 1, "book_title": "Đắc Nhân Tâm", "unit_price": 86000, "quantity": 2,
+      "line_total": 172000, "book_slug": "dac-nhan-tam", "cover_image": "/media/covers/dac-nhan-tam.jpg" }
+  ]
+}
+```
+
+**Lịch sử đơn** (`GET /api/orders`): phân trang, mới nhất trước. Mỗi phần tử gồm `code`, `status`, `created_at`, `total_amount`, `total_quantity` (tổng số cuốn) và `items` (định dạng như chi tiết đơn). `status` không thuộc 5 trạng thái trả 400 `VALIDATION_ERROR`.
+
+**Hủy đơn của khách:** đơn không ở `pending` (kể cả đã `cancelled`) trả 400 `CANNOT_CANCEL`, `details = { "status": "<trạng thái hiện tại>" }`.
+
 **`POST /api/orders`:**
 
 ```json
@@ -329,11 +378,14 @@ Chi tiết đơn (khách hàng và quản trị viên) hiển thị theo quy t�
 
 Xử lý trong **một transaction**, khóa dòng sách (`select_for_update`) để tránh bán quá tồn kho:
 
-1. Kiểm tra giỏ không rỗng (`CART_EMPTY`); mọi sách còn hiển thị (`BOOK_UNAVAILABLE`) và đủ tồn kho (`OUT_OF_STOCK`). Có lỗi thì không tạo đơn.
+0. Khóa dòng `users` của khách, rồi khóa các dòng sách trong giỏ theo `id` tăng dần. Thứ tự khóa chung của hệ thống: `users` → `orders` → `books`.
+1. Kiểm tra giỏ không rỗng (`CART_EMPTY`); mọi sách còn hiển thị (`BOOK_UNAVAILABLE`, `details = {book_id}`) và đủ tồn kho (`OUT_OF_STOCK`, `details = {book_id, available}`). Sách bị ẩn được báo trước thiếu hàng; nhiều sách lỗi thì báo sách có `id` nhỏ nhất (frontend xem đủ qua `checkout/summary`). Có lỗi thì không tạo đơn.
 2. **Snapshot** thông tin nhận hàng, `shipping_fee` (từ `settings.SHIPPING_FEE`), `book_title`, `unit_price` vào đơn (theo mục 2 của `02-database.md`).
 3. Tính `subtotal`, `total_amount`; `payment_method = COD`; `status = pending`. Tạo dòng đơn rồi sinh `code` từ `id` (`02-database.md`, bảng `orders`).
 4. Trừ tồn kho (BR07), xóa giỏ hàng.
 5. Ghi `purchase` cho từng sách; xóa bộ nhớ đệm gợi ý của người dùng.
+
+**Bấm "Đặt hàng" hai lần liên tiếp:** request sau chờ khóa dòng `users`; khi được chạy thì giỏ đã bị xóa nên nhận 400 `CART_EMPTY`. Chỉ có một đơn được tạo. Frontend tắt nút trong lúc gửi.
 
 ## 8. Đánh giá
 

@@ -5,16 +5,16 @@ cùng một sách gần như đồng thời): mọi thao tác ghi giỏ chạy t
 `users` của chính người đó trước khi đọc giỏ. Các request của cùng người dùng vì vậy chạy
 tuần tự; request sau đọc được số lượng request trước đã ghi.
 
-Thứ tự khóa cố định để tránh deadlock: dòng `users` trước, sau đó (nếu cần) các dòng `books`
-theo id tăng dần. Giỏ hàng không giữ hàng nên chỉ đọc tồn kho, không khóa sách.
+Thứ tự khóa cố định để tránh deadlock: `users` → `orders` → `books` (theo id tăng dần),
+xem accounts/services.py::lock_user. Giỏ hàng không giữ hàng nên chỉ đọc tồn kho, không khóa sách.
 """
 
 from dataclasses import dataclass
 
-from django.contrib.auth import get_user_model
 from django.db import transaction
 from rest_framework.exceptions import NotFound, ValidationError
 
+from accounts.services import lock_user
 from catalog.models import Book
 from catalog.services import authors_prefetch
 from config.exceptions import ApiError
@@ -55,11 +55,6 @@ class Cart:
         return sum(line.line_total for line in self.lines if line.is_available)
 
 
-def _lock_user(user) -> None:
-    """Khóa dòng users của người dùng tới hết transaction (luôn khóa trước dòng books)."""
-    get_user_model().objects.select_for_update().only("id").get(pk=user.pk)
-
-
 def _get_book_for_adding(book_id: int) -> Book:
     book = Book.objects.filter(pk=book_id).first()
     if book is None:
@@ -93,7 +88,7 @@ def add_to_cart(user, book_id: int, quantity: int) -> bool:
 
     Vượt tồn kho thì báo lỗi, không tự cắt (BR04).
     """
-    _lock_user(user)
+    lock_user(user.pk)
     book = _get_book_for_adding(book_id)
     item = CartItem.objects.filter(user=user, book=book).first()
     in_cart = item.quantity if item else 0
@@ -114,7 +109,7 @@ def add_to_cart(user, book_id: int, quantity: int) -> bool:
 @transaction.atomic
 def update_cart_item(user, book_id: int, quantity: int) -> None:
     """Đặt lại số lượng (không cộng dồn)."""
-    _lock_user(user)
+    lock_user(user.pk)
     item = CartItem.objects.select_related("book").filter(user=user, book_id=book_id).first()
     if item is None:
         raise NotFound("Sách không có trong giỏ hàng.")
@@ -141,7 +136,7 @@ def merge_cart(user, items: list[dict]) -> None:
     - Số lượng = max(giỏ server, giỏ khách), rồi cắt về tồn kho.
     - Chỉ ghi hành vi cart cho sách mới được thêm vào giỏ server.
     """
-    _lock_user(user)
+    lock_user(user.pk)
 
     guest: dict[int, int] = {}
     for entry in items:

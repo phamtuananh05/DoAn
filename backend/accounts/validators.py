@@ -1,6 +1,6 @@
 """Quy tắc kiểm tra dữ liệu dùng chung (03-api.md mục 1.7).
 
-Viết thành hàm để B07 dùng lại cho recipient_name, recipient_phone.
+Viết thành hàm để dùng lại cho thông tin nhận hàng khi đặt hàng (B07).
 """
 
 import re
@@ -10,6 +10,8 @@ from rest_framework import serializers
 PHONE_PATTERN = re.compile(r"^0\d{9}$")
 PASSWORD_MIN_LENGTH = 8
 NAME_MAX_LENGTH = 100
+ADDRESS_MAX_LENGTH = 255
+NOTE_MAX_LENGTH = 500
 
 
 def validate_password_rule(value: str) -> str:
@@ -38,4 +40,22 @@ def validate_phone(value: str) -> str:
         raise serializers.ValidationError(
             "Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng 0."
         )
+    return value
+
+
+def validate_shipping_address(value: str) -> str:
+    """Địa chỉ nhận hàng bắt buộc, không rỗng sau khi bỏ khoảng trắng, tối đa 255 ký tự."""
+    value = (value or "").strip()
+    if not value:
+        raise serializers.ValidationError("Địa chỉ nhận hàng không được để trống.")
+    if len(value) > ADDRESS_MAX_LENGTH:
+        raise serializers.ValidationError(f"Địa chỉ nhận hàng tối đa {ADDRESS_MAX_LENGTH} ký tự.")
+    return value
+
+
+def validate_order_note(value: str | None) -> str:
+    """Ghi chú đơn hàng tùy chọn: bỏ khoảng trắng đầu cuối, tối đa 500 ký tự."""
+    value = (value or "").strip()
+    if len(value) > NOTE_MAX_LENGTH:
+        raise serializers.ValidationError(f"Ghi chú tối đa {NOTE_MAX_LENGTH} ký tự.")
     return value

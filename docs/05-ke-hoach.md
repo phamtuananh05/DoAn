@@ -119,11 +119,11 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - *Tài liệu:* `03-api.md` mục 5, 6; `01-yeu-cau.md` BR03, BR04, BR10.
   - *Tiêu chí:* test thêm/sửa vượt tồn kho trả 400 `OUT_OF_STOCK` kèm `available`; sách bị ẩn trả 400 `BOOK_UNAVAILABLE`; gộp giỏ lấy `max` rồi cắt về tồn kho, bỏ qua sách bị ẩn; thêm yêu thích lần hai trả 200 và không tạo dòng mới.
 
-- [ ] **B07. API đặt hàng và đơn hàng**
+- [x] **B07. API đặt hàng và đơn hàng**
   - Tóm tắt thanh toán, đặt hàng (transaction, `select_for_update`, snapshot), lịch sử, chi tiết, khách hủy đơn.
   - Hàm dùng chung `orders/services.py::cancel_order`: hoàn tồn kho, xóa `purchase` theo quy tắc, xóa bộ nhớ đệm.
   - API của khách dùng `permission_classes = [IsAuthenticated, IsCustomer]` (👤, quản trị viên nhận 403).
-  - **Thứ tự khóa cố định để tránh deadlock:** luôn khóa dòng `users` trước, sau đó khóa các dòng `books` theo `id` tăng dần (`select_for_update().order_by("id")`). Đặt hàng và hủy đơn (hoàn tồn kho) phải theo đúng thứ tự này; thao tác giỏ hàng (B06) đã khóa dòng `users`.
+  - **Thứ tự khóa cố định để tránh deadlock:** `users` → `orders` → `books` (theo `id` tăng dần, `select_for_update().order_by("id")`). Đặt hàng khóa `users` rồi `books`; hủy đơn khóa chủ đơn, dòng đơn (kiểm tra trạng thái, chống hoàn kho hai lần), rồi `books`. Thao tác giỏ hàng (B06) đã khóa dòng `users` (`accounts/services.py::lock_user`).
   - *Tài liệu:* `03-api.md` mục 7, 1.6; `02-database.md` mục 2; `01-yeu-cau.md` BR05 – BR09.
   - *Tiêu chí:*
     - Test đổi địa chỉ hồ sơ, giá sách, tên sách hoặc `SHIPPING_FEE` sau khi đặt **không** làm đổi đơn cũ.
@@ -142,7 +142,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
 - [ ] **B09. API quản trị và thống kê**
   - CRUD sách (không có xóa), thể loại, tác giả, nhà xuất bản; tải ảnh bìa vào `media/covers/`.
   - Thêm sách, sửa nội dung, ẩn/hiện sách thì gọi `recommendations/services.py::on_book_content_changed(book_id)`; ở bước này hàm **để rỗng**, B19 mới nối vào Celery.
-  - Quản lý đơn hàng (chuyển trạng thái hợp lệ; `completed` thì cộng `sold_count`; hủy gọi `cancel_order`), người dùng (khóa thì gọi `accounts/services.py::blacklist_all_refresh_tokens(user)` trong cùng transaction), đánh giá.
+  - Quản lý đơn hàng (chuyển trạng thái hợp lệ; `completed` thì cộng `sold_count`; hủy gọi `cancel_order(order_id, allowed_statuses={pending, confirmed})`; mọi thao tác đổi trạng thái khóa theo thứ tự `users` → `orders` → `books`; chi tiết đơn dùng lại `orders/serializers.py::OrderDetailSerializer`), người dùng (khóa thì gọi `accounts/services.py::blacklist_all_refresh_tokens(user)` trong cùng transaction), đánh giá.
   - 4 API thống kê theo quy tắc ở `03-api.md` mục 10.4.
   - *Tài liệu:* `03-api.md` mục 10.1, 10.2, 10.4.
   - *Tiêu chí:* khách hàng gọi API quản trị bị 403; test mọi chuyển trạng thái hợp lệ và không hợp lệ; quản trị viên hủy được đơn `confirmed`; khóa tài khoản thì refresh của người đó bị từ chối; doanh thu chỉ tính `subtotal` của đơn `completed` theo `completed_at`.
@@ -164,6 +164,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - Trang chủ (tạm hiển thị sách mới), danh sách và bộ lọc, chi tiết sách, giỏ hàng, thanh toán, đơn hàng, yêu thích, tài khoản, đăng ký, đăng nhập.
   - Ô tìm kiếm đơn giản dùng `GET /api/books?q=` (B20 thay bằng ô tìm kiếm 4 trạng thái).
   - Trang thanh toán tự điền sẵn thông tin nhận hàng từ `/api/checkout/summary`; giỏ hiển thị sách không còn bán (`is_available`, `stock`).
+  - Nút "Đặt hàng" bị tắt trong lúc gửi request; nhận `CART_EMPTY` ngay sau một lần đặt thành công thì bỏ qua. Đơn hàng có `book_slug = null` thì hiển thị tên sách không có liên kết.
   - Hộp chọn thể loại quan tâm ở lần truy cập đầu (có nút "Bỏ qua").
   - Đăng ký gửi kèm `preferred_category_ids` từ `localStorage`. Đăng ký thành công (API không cấp token) thì frontend tự gọi `POST /api/auth/login` bằng email, mật khẩu vừa nhập, rồi chạy luồng sau đăng nhập như bình thường (gộp giỏ hàng khách vãng lai); người dùng không phải nhập lại.
   - Nhận 429 `TOO_MANY_REQUESTS` ở đăng nhập, đăng ký: hiển thị thông báo chờ theo `details.retry_after`.

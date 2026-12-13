@@ -16,6 +16,15 @@ from config.exceptions import ApiError
 from recommendations.services import invalidate_user_recommendations
 
 
+def lock_user(user_id: int) -> None:
+    """Khóa dòng users của người dùng tới hết transaction (select_for_update).
+
+    Thứ tự khóa cố định để tránh deadlock: users → orders → books (theo id tăng dần).
+    Các thao tác ghi giỏ hàng, đặt hàng, hủy đơn của cùng một người vì vậy chạy tuần tự.
+    """
+    User.objects.select_for_update().only("id").get(pk=user_id)
+
+
 def ensure_active(user: User) -> None:
     """Tài khoản bị khóa → 403 ACCOUNT_LOCKED (BR02)."""
     if not user.is_active:
