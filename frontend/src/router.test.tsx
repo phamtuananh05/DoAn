@@ -7,6 +7,8 @@ import { RequireAuth } from './components/RequireAuth'
 import { RootLayout } from './components/RootLayout'
 import { apiError, makeUser, renderApp } from './test/utils'
 import type { Role } from './types/auth'
+// Nạp sẵn trang tải riêng (React.lazy): lần biên dịch đầu có thể lâu hơn thời gian chờ của findBy
+import './admin/AdminHomePage'
 
 vi.mock('./api/auth')
 vi.mock('./api/cart')

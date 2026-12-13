@@ -1,5 +1,5 @@
 import { createBrowserRouter, type RouteObject } from 'react-router'
-import { AdminHomePage } from './admin/AdminHomePage'
+import { AdminHomePage, TaxonomyAdminPage } from './admin/lazyPages'
 import { AdminLayout } from './components/AdminLayout'
 import { AccountPage } from './pages/AccountPage'
 import { CustomerLayout } from './components/CustomerLayout'
@@ -17,6 +17,7 @@ import { OrderDetailPage } from './pages/OrderDetailPage'
 import { OrdersPage } from './pages/OrdersPage'
 import { RegisterPage } from './pages/RegisterPage'
 import { WishlistPage } from './pages/WishlistPage'
+
 
 // Khu khách hàng và khu quản trị tách riêng; B11/B12 thêm trang vào hai nhánh này.
 // Trang cần đăng nhập của khách hàng (B11) đặt dưới <RequireAuth />.
@@ -55,6 +56,10 @@ export const routes: RouteObject[] = [
             element: <AdminLayout />,
             children: [
               { index: true, element: <AdminHomePage /> },
+              // key theo loại để đổi trang thì dựng lại từ đầu (không giữ hộp thoại, trạng thái cũ)
+              { path: 'categories', element: <TaxonomyAdminPage key="categories" kind="categories" /> },
+              { path: 'authors', element: <TaxonomyAdminPage key="authors" kind="authors" /> },
+              { path: 'publishers', element: <TaxonomyAdminPage key="publishers" kind="publishers" /> },
               { path: '*', element: <NotFoundPage /> },
             ],
           },
