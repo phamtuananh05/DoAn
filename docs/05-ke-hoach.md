@@ -190,6 +190,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - Đổi trạng thái đơn nhận `INVALID_STATUS_TRANSITION` (đơn vừa bị người khác đổi) thì tải lại chi tiết đơn; lấy trạng thái hiện tại từ `details.from`.
   - Không hiển thị nút khóa ở dòng của chính mình (`CANNOT_LOCK_SELF`).
   - *Tiêu chí:* thực hiện được mọi Use Case UC17 – UC24, UC26; chỉ hiển thị nút chuyển trạng thái đơn hợp lệ.
+  - *Chia bốn phần* (kế hoạch chi tiết ở `docs/ke-hoach-B12.md`, xóa khi xong B12): **B12a** (hạ tầng quản trị, tải riêng trang quản trị, thể loại, tác giả, NXB), **B12b** (sách, ảnh bìa, cảnh báo rời trang khi chưa lưu), **B12c** (đơn hàng, người dùng, đánh giá), **B12d** (bảng điều khiển thống kê bằng Recharts, mỗi biểu đồ kèm bảng số liệu; chuyển định hướng giao diện sang `docs/06-giao-dien.md`, xóa `docs/ke-hoach-B11.md`); mỗi phần một nhật ký `nhat-ky/B12x.md`.
 
 > ⭐ **Mốc kiểm tra tiến độ:** website bán sách hoạt động đầy đủ, chưa có gợi ý.
 
@@ -254,7 +255,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - *Tiêu chí:* có bảng so sánh 4 phương pháp dùng được cho Chương 3.
 
 - [ ] **B22. Kiểm thử tổng thể**
-  - Bổ sung test còn thiếu cho các luồng chính; viết `docs/06-kiem-thu.md` gồm các kịch bản kiểm thử và kết quả.
+  - Bổ sung test còn thiếu cho các luồng chính; viết `docs/07-kiem-thu.md` gồm các kịch bản kiểm thử và kết quả.
   - *Tiêu chí:* toàn bộ test backend và frontend đạt; có tài liệu kịch bản kiểm thử cho Chương 3.
 
 - [ ] **B23. Đóng gói chạy thật và hướng dẫn**
