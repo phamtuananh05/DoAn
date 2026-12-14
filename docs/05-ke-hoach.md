@@ -220,7 +220,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - *Tài liệu:* `04-goi-y.md` mục 2, 4.
   - *Tiêu chí:* chưa đủ ngưỡng thì không huấn luyện và dùng CB thay thế.
 
-- [ ] **B17. Hybrid và bộ nhớ đệm**
+- [x] **B17. Hybrid và bộ nhớ đệm**
   - Kết hợp theo trọng số động, tập ứng viên, lọc BR15, giới hạn 3 sách cùng tác giả, chuỗi dự phòng.
   - API `home` cho khách hàng, `cart`; trường `source`.
   - Bộ nhớ đệm Redis và xóa bộ nhớ đệm khi có hành vi mới.

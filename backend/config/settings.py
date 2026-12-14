@@ -212,6 +212,10 @@ RECOMMENDER = {
     # Số sách hiển thị ở "Dành cho bạn" và "Bán chạy"/"Đánh giá cao"
     "HOME_LIMIT": 12,
     "POPULAR_LIMIT": 12,
+    # Số sách "Có thể bạn cần thêm" ở giỏ hàng (mục 7)
+    "CART_LIMIT": 6,
+    # Thời hạn bộ nhớ đệm "Dành cho bạn" rec:user:{id}:home (mục 9.2)
+    "USER_HOME_CACHE_SECONDS": 3600,
     # Tìm kiếm
     "SEARCH_MIN_RELEVANCE": 0.05,
     "SEARCH_FALLBACK_RELEVANCE": 0.02,

@@ -1,7 +1,8 @@
 """Danh sách gợi ý theo vị trí hiển thị (04-goi-y.md mục 7).
 
-B14: "Sách tương tự". B15: "Bán chạy", "Đánh giá cao", "Dành cho bạn" (Preference → Popularity).
+B14: "Sách tương tự". B15: "Bán chạy", "Đánh giá cao".
 B16: "Người đọc sách này cũng thích" (CF sách – sách, dự phòng CB).
+B17: "Dành cho bạn" (Hybrid → CB → Preference → Popularity, bộ nhớ đệm), "Có thể bạn cần thêm".
 
 Mọi danh sách trả kèm `source` là phương pháp thực tế đã dùng (03-api.md mục 9) và không bao
 giờ rỗng khi còn sách hợp lệ (BR16).
@@ -12,9 +13,14 @@ from django.core.cache import cache
 
 from catalog.models import Book, Category
 from catalog.services import book_list_queryset
-from recommendations import collaborative, content_based, popularity
+from recommendations import collaborative, content_based, hybrid, popularity
 from recommendations.filters import filter_recommendable
-from recommendations.services import similar_cb_cache_key, similar_cf_cache_key
+from recommendations.services import (
+    similar_cb_cache_key,
+    similar_cf_cache_key,
+    user_home_cache_key,
+)
+from shopping.models import CartItem
 
 SOURCE_CF = "cf"
 SOURCE_CB = "cb"
@@ -149,19 +155,161 @@ def preferred_category_ids(user, requested_ids) -> list[int]:
     )
 
 
-def home_books(user=None, requested_category_ids=None) -> tuple[str, list[Book]]:
-    """ "Dành cho bạn" cho khách vãng lai và khách mới (mục 7): Preference → Popularity.
-
-    Popularity ở đây là điểm kết hợp bán chạy + đánh giá cao (BR16), cuối cùng là sách bán chạy.
-    B15: khách hàng đã có tương tác tạm dùng chuỗi này; B17 thay bằng Hybrid.
-    `source` là bước đầu tiên trả được sách (03-api.md mục 9).
-    """
-    filter_args = {"limit": settings.RECOMMENDER["HOME_LIMIT"], "user": user}
+def _guest_home(user, requested_category_ids, filter_args) -> tuple[str, list[int]]:
+    """Preference → Popularity (khách vãng lai, quản trị viên, khách hàng 0 tương tác)."""
     category_ids = preferred_category_ids(user, requested_category_ids)
     ids = filter_recommendable(popularity.preference_ids(category_ids, user), **filter_args)
     source = SOURCE_PREFERENCE if ids else SOURCE_POPULARITY
+    return source, _fill_popularity(ids, **filter_args)
+
+
+def _fill_popularity(ids: list[int], **filter_args) -> list[int]:
+    """Bổ sung theo điểm phổ biến kết hợp, cuối cùng là sách bán chạy (BR16)."""
     for kind in (popularity.COMBINED, popularity.BESTSELLER):
         if len(ids) >= filter_args["limit"]:
             break
         ids = _fill(ids, popularity.ranked_ids(kind), **filter_args)
+    return ids
+
+
+def _is_customer(user) -> bool:
+    return user is not None and user.is_authenticated and not user.is_admin
+
+
+def _cached_home_ranking(user, models: hybrid.Models, interacted: set[int]) -> hybrid.Ranking:
+    """Xếp hạng Hybrid/CB của "Dành cho bạn", qua bộ nhớ đệm `rec:user:{id}:home` (mục 9.2).
+
+    Lưu xếp hạng đầy đủ (chưa cắt, chưa giới hạn tác giả) kèm đường dẫn hai mô hình: mô hình
+    đổi (huấn luyện lại) thì tính lại, không cần xóa đệm của mọi người dùng.
+    """
+    key = user_home_cache_key(user.id)
+    paths = models.paths
+    cached = cache.get(key)
+    if cached and cached.get("models") == paths:
+        return hybrid.Ranking(cached["source"], cached["ids"], cached["alpha"])
+    ranking = hybrid.rank_home(user, models, interacted)
+    cache.set(
+        key,
+        {"models": paths, "source": ranking.source, "ids": ranking.ids, "alpha": ranking.alpha},
+        timeout=settings.RECOMMENDER["USER_HOME_CACHE_SECONDS"],
+    )
+    return ranking
+
+
+def _personalized_home(user, interacted: set[int], filter_args) -> tuple[str, list[int]]:
+    """Hybrid → CB → Preference → Popularity cho khách hàng có tương tác (mục 1, 5.3).
+
+    Mọi bước loại sách đã tương tác; `source` là bước đầu tiên trả được sách. Nếu không còn đủ
+    sách chưa tương tác thì bổ sung theo BR15 (cho phép sách đã tương tác nhưng chưa mua), để
+    danh sách đủ số lượng khi còn sách hợp lệ (BR16).
+    """
+    models = hybrid.Models.current()
+    args = {**filter_args, "exclude_ids": interacted}
+
+    ranking = _cached_home_ranking(user, models, interacted)
+    ids = filter_recommendable(ranking.ids, **args)
+    source = ranking.source if ids else None
+
+    if len(ids) < args["limit"]:
+        # Tập ứng viên top 100 không đủ sau khi lọc: xét mọi sách có điểm CB
+        ids = _fill(ids, hybrid.cb_ranking(user, models, interacted), **args)
+        source = source or (SOURCE_CB if ids else None)
+
+    if len(ids) < args["limit"]:
+        category_ids = preferred_category_ids(user, None)
+        ids = _fill(ids, popularity.preference_ids(category_ids, user), **args)
+        source = source or (SOURCE_PREFERENCE if ids else None)
+
+    ids = _fill_popularity(ids, **args)
+    # Đã hết sách chưa tương tác: bổ sung theo BR15 (sách đã xem, yêu thích... nhưng chưa mua)
+    ids = _fill_popularity(ids, **filter_args)
+    return source or SOURCE_POPULARITY, ids
+
+
+def home_books(user=None, requested_category_ids=None) -> tuple[str, list[Book]]:
+    """ "Dành cho bạn" (mục 7).
+
+    - Khách hàng có ≥ 1 tương tác: Hybrid (α theo mục 5.2) → CB → Preference → Popularity,
+      có bộ nhớ đệm.
+    - Khách hàng 0 tương tác: Preference theo thể loại đã lưu → Popularity.
+    - Khách vãng lai, quản trị viên: Preference theo `requested_category_ids` → Popularity.
+    Preference tính mỗi lần, không lưu đệm (mục 6.3). `source` là bước đầu tiên trả được sách.
+    """
+    filter_args = {"limit": settings.RECOMMENDER["HOME_LIMIT"], "user": user}
+    interacted = hybrid.interacted_book_ids(user) if _is_customer(user) else set()
+    if interacted:
+        source, ids = _personalized_home(user, interacted, filter_args)
+    else:
+        source, ids = _guest_home(user, requested_category_ids, filter_args)
+    return source, books_in_order(ids)
+
+
+# ===== Giỏ hàng: "Có thể bạn cần thêm" (mục 7) =====
+
+
+def merged_similar_ids(cart_ids, model) -> list[int]:
+    """Gộp sách tương tự (CB) của các sách trong giỏ: mỗi sách lấy điểm cao nhất.
+
+    Xếp giảm dần theo điểm, bằng điểm thì id tăng dần. Chưa lọc.
+    """
+    best: dict[int, float] = {}
+    for book_id in cart_ids:
+        for other, score in content_based.similar_book_ids(book_id, model):
+            if score > best.get(other, 0.0):
+                best[other] = score
+    return [i for i, _ in sorted(best.items(), key=lambda x: (-x[1], x[0]))]
+
+
+def cart_book_ids(user, requested_book_ids) -> list[int]:
+    """Sách trong giỏ: khách hàng lấy từ giỏ trên server; còn lại lấy `requested_book_ids`."""
+    if _is_customer(user):
+        return list(
+            CartItem.objects.filter(user=user).order_by("book_id").values_list("book_id", flat=True)
+        )
+    if not requested_book_ids:
+        return []
+    return list(
+        Book.objects.filter(id__in=requested_book_ids).order_by("id").values_list("id", flat=True)
+    )
+
+
+def cart_books(user=None, requested_book_ids=None) -> tuple[str, list[Book]]:
+    """ "Có thể bạn cần thêm" ở giỏ hàng (mục 7).
+
+    Gộp sách tương tự (CB) của các sách trong giỏ theo điểm lớn nhất. Khách hàng: xếp lại tập
+    gộp theo điểm Hybrid của người dùng (`source` hybrid hoặc cb). Loại sách trong giỏ, bị ẩn,
+    hết hàng, đã mua, tối đa 3 sách/tác giả (BR15). Thiếu thì bổ sung Popularity; giỏ rỗng hoặc
+    CB không có sách nào thì `source = "popularity"`.
+    """
+    cart_ids = cart_book_ids(user, requested_book_ids)
+    filter_args = {
+        "limit": settings.RECOMMENDER["CART_LIMIT"],
+        "user": user,
+        "exclude_ids": set(cart_ids),
+    }
+    ids: list[int] = []
+    source = SOURCE_POPULARITY
+    ranking = None
+    model = content_based.get_tfidf_model()
+    if cart_ids and model is not None:
+        merged = merged_similar_ids(cart_ids, model)
+        if _is_customer(user):
+            # Tập ứng viên sau lọc BR15 (chưa giới hạn tác giả), rồi xếp lại theo Hybrid
+            candidates = filter_recommendable(
+                merged, **{**filter_args, "limit": len(merged), "limit_per_author": False}
+            )
+            ranking = hybrid.rank_candidates(
+                user,
+                hybrid.Models(model, collaborative.get_svd_model()),
+                candidates,
+                len(hybrid.interacted_book_ids(user)),
+            )
+            if ranking.ids:
+                # Ứng viên không có điểm ở cả hai phương pháp giữ thứ tự gộp, đứng sau
+                ranked = set(ranking.ids)
+                merged = ranking.ids + [i for i in candidates if i not in ranked]
+        ids = filter_recommendable(merged, **filter_args)
+        if ids:
+            source = ranking.source if ranking is not None and ranking.ids else SOURCE_CB
+    ids = _fill_popularity(ids, **filter_args)
     return source, books_in_order(ids)

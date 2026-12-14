@@ -147,6 +147,8 @@ score(u, i) = α × CB_norm(u, i) + (1 − α) × CF_norm(u, i)
 
 **Quy ước Min-Max chung** (dùng ở mọi chỗ trong tài liệu này): nếu mọi giá trị trong tập bằng nhau (max = min) thì gán **1,0** cho tất cả.
 
+**Ứng viên thiếu điểm ở một phương pháp** (ví dụ sách dưới 5 người dùng nên không có trong mô hình SVD, hoặc không có nội dung chung với hồ sơ CB): Min-Max tính trên các ứng viên có điểm, ứng viên thiếu nhận **0** cho phần đó. Sách ít dữ liệu vì vậy không được đẩy lên nhờ phần còn thiếu. Bằng điểm thì `id` tăng dần.
+
 ### 5.2. Trọng số động theo số sách người dùng đã tương tác (n)
 
 | Điều kiện | α (trọng số CB) | Ý nghĩa |
@@ -160,11 +162,12 @@ score(u, i) = α × CB_norm(u, i) + (1 − α) × CF_norm(u, i)
 
 ### 5.3. Quy trình tạo danh sách gợi ý cá nhân hóa
 
-1. Lấy **tập ứng viên**: top 100 theo CB ∪ top 100 theo CF.
-2. Loại bỏ theo BR15: sách đã mua, bị ẩn, hết hàng.
-3. Tính điểm Hybrid và sắp xếp giảm dần.
-4. Không quá **3 sách cùng tác giả** trong một danh sách, để tăng tính đa dạng.
-5. Thiếu kết quả thì bổ sung theo chuỗi dự phòng (mục 1).
+1. Lấy **tập ứng viên**: top 100 theo CB (điểm > 0) ∪ top 100 theo CF (khi α < 1), chỉ xét sách đang bán, còn hàng và **người dùng chưa tương tác** (xem, yêu thích, giỏ, mua, đánh giá). Sách đã mua (BR15) thuộc nhóm này. Lý do loại sách đã tương tác: CF dự đoán cho sách chưa tương tác (mục 4.2), và hồ sơ CB dựng từ chính các sách đó nên chúng sẽ đứng đầu nếu không loại.
+2. Chuẩn hóa Min-Max điểm CB, CF trên tập ứng viên (mục 5.1), tính điểm Hybrid và sắp xếp giảm dần.
+3. Không quá **3 sách cùng tác giả** trong một danh sách, để tăng tính đa dạng.
+4. Thiếu kết quả thì bổ sung theo chuỗi dự phòng (mục 1): CB trên mọi sách (ngoài top 100) → Preference → Popularity, vẫn loại sách đã tương tác. Hết sách chưa tương tác thì cuối cùng bổ sung theo BR15 (cho phép sách đã tương tác nhưng chưa mua), để danh sách đủ số lượng khi còn sách hợp lệ.
+
+Hồ sơ CB rỗng (ví dụ chỉ tương tác với sách bị chê) nhưng người dùng có CF (α < 1) thì xếp theo CF, `source = "cf"`. Không có cả hai thì chuyển sang Preference.
 
 ## 6. Popularity và Preference
 
@@ -211,10 +214,12 @@ Sắp xếp theo `books.sold_count` giảm dần; bằng nhau thì `id` tăng d�
 | Trang chủ – *"Bán chạy"*, *"Đánh giá cao"* | Popularity | Popularity | 12 |
 | Chi tiết sách – *"Sách tương tự"* | CB sách – sách | CB sách – sách | 8 |
 | Chi tiết sách – *"Người đọc sách này cũng thích"* | CF sách – sách (dự phòng: CB) | CF sách – sách (dự phòng: CB) | 8 |
-| Giỏ hàng – *"Có thể bạn cần thêm"* | Gộp sách tương tự của các sách trong giỏ, xếp lại theo điểm Hybrid | Gộp sách tương tự của các sách trong giỏ | 6 |
+| Giỏ hàng – *"Có thể bạn cần thêm"* | Gộp sách tương tự (CB) của các sách trong giỏ, xếp lại theo điểm Hybrid | Gộp sách tương tự (CB) của các sách trong giỏ | 6 |
 | Kết quả tìm kiếm – *"Có thể bạn cũng thích"* | Sách tương tự với 3 kết quả đầu, xếp lại theo điểm Hybrid | Sách tương tự với 3 kết quả đầu | 6 |
 
-Mọi danh sách đều loại bỏ sách đang xem, sách bị ẩn, hết hàng. Ở giỏ hàng loại thêm sách đã có trong giỏ (BR15).
+Mọi danh sách đều loại bỏ sách đang xem, sách bị ẩn, hết hàng. Ở giỏ hàng loại thêm sách đã có trong giỏ (BR15). *"Dành cho bạn"* của khách hàng loại thêm sách đã tương tác (mục 5.3).
+
+**Gộp ở giỏ hàng:** mỗi sách ứng viên lấy **điểm Cosine CB cao nhất** so với các sách trong giỏ (top 50 sách tương tự đã lưu của từng sách); xếp giảm dần, bằng điểm thì `id` tăng dần. Khách hàng: tập gộp (sau lọc BR15) được xếp lại theo điểm Hybrid của người dùng (Min-Max trên tập gộp, α theo mục 5.2), `source` là `hybrid` hoặc `cb`; khách vãng lai `source = "cb"`. Thiếu thì bổ sung Popularity; giỏ rỗng, chưa có mô hình TF-IDF hoặc CB không còn sách thì `source = "popularity"`. Không lưu bộ nhớ đệm.
 
 ## 8. Gợi ý trong tìm kiếm
 
@@ -257,13 +262,13 @@ Trước B18, `GET /api/books?q=` cung cấp tìm kiếm đơn giản (`unaccent
 
 | Khóa | Nội dung | Hết hạn / xóa khi |
 |---|---|---|
-| `rec:user:{id}:home` | Danh sách *"Dành cho bạn"* | 1 giờ; xóa khi người dùng mua, đánh giá, yêu thích hoặc đổi thể loại quan tâm |
+| `rec:user:{id}:home` | Xếp hạng bước Hybrid/CB của *"Dành cho bạn"* (đầy đủ, chưa cắt, chưa giới hạn tác giả), `source`, α, kèm đường dẫn hai mô hình TF-IDF và SVD. Không lưu phần dự phòng Preference/Popularity (tính khi đọc). Khách hàng 0 tương tác không lưu đệm | 1 giờ (`USER_HOME_CACHE_SECONDS`); xóa khi người dùng đặt hàng, hủy đơn, đánh giá, yêu thích, thêm sách **mới** vào giỏ (kể cả gộp giỏ), xem một sách **lần đầu**, đổi thể loại quan tâm. Xem lại sách đã xem, cộng dồn số lượng giỏ thì không xóa. Đường dẫn mô hình khác mô hình đang dùng (huấn luyện lại) thì tính lại |
 | `rec:book:{id}:similar_cb` | Sách tương tự (CB): xếp hạng chưa lọc theo người dùng, kèm đường dẫn mô hình | Không hết hạn; xóa khi huấn luyện lại TF-IDF. Đường dẫn mô hình khác mô hình đang dùng thì tính lại |
 | `rec:book:{id}:similar_cf` | Sách tương tự (CF, cosine `q_i`): xếp hạng chưa lọc theo người dùng, kèm đường dẫn mô hình | Không hết hạn; xóa khi huấn luyện lại SVD. Đường dẫn mô hình khác mô hình đang dùng thì tính lại |
 | `rec:popular:{bestseller,top_rated,combined}` | Thứ tự toàn bộ sách đang bán theo bán chạy, đánh giá cao, điểm phổ biến kết hợp (chưa lọc theo người dùng) | 10 phút (`POPULAR_CACHE_SECONDS`); không xóa chủ động khi đơn hoàn thành, đánh giá thay đổi hay sửa sách, vì sách ẩn, hết hàng, đã mua đã được lọc lại khi đọc |
 | `search:popular_keywords` | Từ khóa phổ biến | 10 phút |
 
-Việc xóa bộ nhớ đệm khi người dùng có hành vi mới giúp phần CB phản ánh hành vi gần như tức thời, dù SVD chỉ cập nhật hằng ngày.
+Việc xóa bộ nhớ đệm khi người dùng có hành vi mới giúp phần CB phản ánh hành vi gần như tức thời, dù SVD chỉ cập nhật hằng ngày. Lượt xem đầu tiên cũng xóa đệm, để tài khoản mới xem vài sách rồi quay lại trang chủ thấy gợi ý thay đổi ngay; xem lại không xóa để không tính lại sau mỗi lượt xem. Tính lại danh sách khi chưa có đệm mất khoảng 20–30 ms trên dữ liệu mô phỏng (`docs/nhat-ky/B17.md`).
 
 **Lọc lại khi đọc:** mỗi lần đọc danh sách từ Redis, hệ thống lọc lại sách bị ẩn, hết hàng, đã mua (và các điều kiện riêng của từng vị trí ở mục 7), rồi bổ sung theo chuỗi dự phòng nếu thiếu. Vì vậy dữ liệu trong bộ nhớ đệm có thể cũ mà vẫn không vi phạm BR15.
 
@@ -350,6 +355,8 @@ Toàn bộ tham số khai báo tập trung trong `settings.RECOMMENDER`:
 | Trọng số điểm phổ biến kết hợp (`POPULARITY_WEIGHTS`) | bán chạy 0,5 (qua `log(1 + x)`), Bayesian 0,5 (mục 6.3) |
 | Thời hạn bộ nhớ đệm Popularity (`POPULAR_CACHE_SECONDS`) | 600 giây |
 | Số sách *"Dành cho bạn"* / *"Bán chạy"*, *"Đánh giá cao"* (`HOME_LIMIT`, `POPULAR_LIMIT`) | 12 / 12 (mục 7) |
+| Số sách *"Có thể bạn cần thêm"* (`CART_LIMIT`) | 6 (mục 7) |
+| Thời hạn bộ nhớ đệm *"Dành cho bạn"* (`USER_HOME_CACHE_SECONDS`) | 3.600 giây (mục 9.2) |
 | Ngưỡng liên quan tìm kiếm | 0,05 (dự phòng 0,02) |
 | Hệ số cá nhân hóa kết quả tìm kiếm | 0,1 |
 | Ngưỡng RapidFuzz | 80 |

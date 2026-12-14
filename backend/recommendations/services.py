@@ -57,7 +57,8 @@ def invalidate_similar_cf_cache() -> None:
 def invalidate_user_recommendations(user_id: int) -> None:
     """Xóa bộ nhớ đệm gợi ý của khách hàng khi có hành vi mới.
 
-    Gọi khi: mua, hủy đơn, đánh giá, yêu thích, đổi thể loại quan tâm.
+    Gọi khi: đặt hàng, hủy đơn, đánh giá, yêu thích, sách mới vào giỏ, xem một sách lần đầu,
+    đổi thể loại quan tâm (04-goi-y.md mục 9.2).
     """
     cache.delete(user_home_cache_key(user_id))
 

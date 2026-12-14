@@ -20,7 +20,10 @@ from catalog.services import authors_prefetch
 from config.exceptions import ApiError
 from interactions.models import UserInteraction
 from interactions.services import record_interaction
-from recommendations.services import invalidate_user_recommendations
+from recommendations.services import (
+    invalidate_user_recommendations,
+    invalidate_user_recommendations_on_commit,
+)
 from shopping.models import CartItem, Wishlist
 
 
@@ -101,8 +104,9 @@ def add_to_cart(user, book_id: int, quantity: int) -> bool:
         return False
 
     CartItem.objects.create(user=user, book=book, quantity=quantity)
-    # Chỉ ghi hành vi khi sách mới vào giỏ; cộng dồn không ghi thêm
+    # Chỉ ghi hành vi và xóa đệm gợi ý khi sách mới vào giỏ; cộng dồn thì không
     record_interaction(user, book, UserInteraction.Type.CART)
+    invalidate_user_recommendations_on_commit(user.pk)
     return True
 
 
@@ -134,7 +138,7 @@ def merge_cart(user, items: list[dict]) -> None:
 
     - Bỏ qua sách không tồn tại, bị ẩn hoặc hết hàng.
     - Số lượng = max(giỏ server, giỏ khách), rồi cắt về tồn kho.
-    - Chỉ ghi hành vi cart cho sách mới được thêm vào giỏ server.
+    - Chỉ ghi hành vi cart cho sách mới được thêm vào giỏ server; có sách mới thì xóa đệm gợi ý.
     """
     lock_user(user.pk)
 
@@ -148,15 +152,19 @@ def merge_cart(user, items: list[dict]) -> None:
     books = Book.objects.filter(pk__in=guest, is_active=True, stock__gt=0)
     existing = {item.book_id: item for item in CartItem.objects.filter(user=user, book__in=books)}
 
+    added = False
     for book in books.order_by("id"):
         item = existing.get(book.id)
         quantity = min(max(item.quantity if item else 0, guest[book.id]), book.stock)
         if item is None:
             CartItem.objects.create(user=user, book=book, quantity=quantity)
             record_interaction(user, book, UserInteraction.Type.CART)
+            added = True
         elif item.quantity != quantity:
             item.quantity = quantity
             item.save(update_fields=["quantity"])
+    if added:
+        invalidate_user_recommendations_on_commit(user.pk)
 
 
 # ===== Yêu thích =====

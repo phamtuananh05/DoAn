@@ -25,6 +25,16 @@ class HomeQuerySerializer(serializers.Serializer):
         return super().to_internal_value(data)
 
 
+class CartQuerySerializer(serializers.Serializer):
+    # Giỏ trên trình duyệt của khách vãng lai; rỗng hoặc thiếu là giỏ rỗng. Khách hàng: bỏ qua
+    book_ids = IdListField(required=False)
+
+    def to_internal_value(self, data):
+        if data.get("book_ids", None) == "":
+            data = {k: v for k, v in data.items() if k != "book_ids"}
+        return super().to_internal_value(data)
+
+
 class PopularQuerySerializer(serializers.Serializer):
     type = serializers.ChoiceField(
         choices=POPULAR_TYPES,

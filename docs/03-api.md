@@ -117,9 +117,9 @@ Thêm mã mới khi cần thì cập nhật bảng này.
 
 | Hành vi | Ghi khi |
 |---|---|
-| `view` | Khách hàng gọi API chi tiết sách. Không ghi thêm nếu cùng (người dùng, sách) đã có dòng `view` trong `VIEW_DEDUP_MINUTES` phút gần nhất (`04-goi-y.md` mục 2.1) |
+| `view` | Khách hàng gọi API chi tiết sách. Không ghi thêm nếu cùng (người dùng, sách) đã có dòng `view` trong `VIEW_DEDUP_MINUTES` phút gần nhất (`04-goi-y.md` mục 2.1). Lượt xem **đầu tiên** của cặp (người dùng, sách) xóa bộ nhớ đệm `rec:user:{id}:home` |
 | `wishlist` | Thêm vào yêu thích (lần thêm lặp lại không ghi) |
-| `cart` | Thêm vào giỏ hàng; gộp giỏ (chỉ với sách **mới** được thêm vào giỏ trên server) |
+| `cart` | Thêm vào giỏ hàng; gộp giỏ (chỉ với sách **mới** được thêm vào giỏ trên server). Có sách mới vào giỏ thì xóa bộ nhớ đệm `rec:user:{id}:home` |
 | `purchase` | **Đặt hàng thành công** (mỗi sách trong đơn một dòng) |
 | `rating` | Tạo đánh giá thì thêm dòng; sửa đánh giá thì **cập nhật** dòng đã có (mỗi cặp người dùng – sách một dòng) |
 
@@ -425,15 +425,16 @@ Mọi API gợi ý trả về `source` cho biết phương pháp **thực tế**
 
 | Phương thức | Đường dẫn | Quyền | Mô tả | UC |
 |---|---|---|---|---|
-| GET | `/api/recommendations/home?category_ids=` | 🌐 | *"Dành cho bạn"*, 12 sách. Khách hàng có ≥ 1 tương tác: Hybrid (từ B17; trước đó dùng như khách mới). Khách hàng 0 tương tác: Preference theo thể loại quan tâm đã lưu, không có thì Popularity; **bỏ qua** `category_ids`. Khách vãng lai (và quản trị viên): Preference theo `category_ids` lấy từ trình duyệt (không lưu DB); không có thì Popularity (`04-goi-y.md` mục 6.3, 7) | UC06, UC16 |
+| GET | `/api/recommendations/home?category_ids=` | 🌐 | *"Dành cho bạn"*, 12 sách. Khách hàng có ≥ 1 tương tác: Hybrid → CB → Preference → Popularity, loại sách đã tương tác, `source` là `hybrid`, `cb`, `cf`, `preference` hoặc `popularity` (`04-goi-y.md` mục 5). Khách hàng 0 tương tác: Preference theo thể loại quan tâm đã lưu, không có thì Popularity; **bỏ qua** `category_ids`. Khách vãng lai (và quản trị viên): Preference theo `category_ids` lấy từ trình duyệt (không lưu DB); không có thì Popularity (`04-goi-y.md` mục 6.3, 7) | UC06, UC16 |
 | GET | `/api/recommendations/popular?type=` | 🌐 | `type=bestseller` hoặc `top_rated`, 12 sách, `source = "popularity"`. `top_rated` chỉ gồm sách có đánh giá, thiếu thì bổ sung sách bán chạy. Có token khách hàng thì loại sách đã mua | UC06 |
 | GET | `/api/books/{slug}/similar` | 🌐 | *"Sách tương tự"* (CB), tối đa 8 sách. Loại sách đang xem, bị ẩn, hết hàng, sách khách hàng đã mua; tối đa 3 sách mỗi tác giả. Thiếu thì bổ sung sách bán chạy; chưa có mô hình TF-IDF hoặc CB không còn sách nào thì `source = "popularity"`. Sách bị ẩn hoặc không tồn tại: 404. Không ghi hành vi (`04-goi-y.md` mục 3.4) | UC06 |
 | GET | `/api/books/{slug}/also-liked` | 🌐 | *"Người đọc sách này cũng thích"* (CF sách – sách theo Cosine `q_i`), tối đa 8 sách (`ALSO_LIKED_LIMIT`). Lọc giống `/similar`: loại sách đang xem, bị ẩn, hết hàng, sách khách hàng đã mua; tối đa 3 sách mỗi tác giả. Chưa có mô hình SVD, hoặc sách không có trong mô hình (dưới 5 người dùng lúc huấn luyện, hay thêm sau đó): dùng *"Sách tương tự"* (CB). Thiếu thì bổ sung từ CB, rồi sách bán chạy. `source` là `cf`, `cb` hoặc `popularity` (bước đầu tiên trả được sách). Sách bị ẩn hoặc không tồn tại: 404. Không ghi hành vi (`04-goi-y.md` mục 4.2, 4.3) | UC06 |
-| GET | `/api/recommendations/cart?book_ids=` | 🌐 | *"Có thể bạn cần thêm"*. Khách hàng: lấy từ giỏ trên server, bỏ qua `book_ids`. Khách vãng lai: truyền `book_ids` từ giỏ trên trình duyệt | UC06, UC16 |
+| GET | `/api/recommendations/cart?book_ids=` | 🌐 | *"Có thể bạn cần thêm"*, tối đa 6 sách (`CART_LIMIT`). Khách hàng: lấy từ giỏ trên server, bỏ qua `book_ids`. Khách vãng lai (và quản trị viên): truyền `book_ids` từ giỏ trên trình duyệt. Gộp sách tương tự (CB) theo điểm lớn nhất; khách hàng xếp lại theo Hybrid. Loại sách trong giỏ, bị ẩn, hết hàng, đã mua; tối đa 3 sách mỗi tác giả; thiếu thì bổ sung Popularity. `source` là `hybrid`, `cb` hoặc `popularity` (giỏ rỗng, chưa có mô hình TF-IDF) (`04-goi-y.md` mục 7) | UC06, UC16 |
 
 **Tham số:**
 
 - `category_ids`: danh sách id thể loại dạng `1,4,7` (số nguyên dương, loại trùng, tối đa 100 id); thiếu hoặc rỗng là chưa chọn thể loại. Sai định dạng trả 400 `VALIDATION_ERROR` (`details.category_ids`). Id đúng định dạng nhưng không tồn tại (thể loại đã bị xóa) bị **bỏ qua**; không còn id nào thì dùng Popularity.
+- `book_ids`: danh sách id sách dạng `5,9,14`, cùng quy tắc với `category_ids`; thiếu hoặc rỗng là giỏ rỗng. Sai định dạng trả 400 `VALIDATION_ERROR` (`details.book_ids`). Id không tồn tại bị bỏ qua.
 - `type` thiếu hoặc khác `bestseller`/`top_rated` trả 400 `VALIDATION_ERROR` (`details.type`).
 
 Các API gợi ý không ghi hành vi.

@@ -7,6 +7,7 @@ from django.core.cache import cache
 from django.utils import timezone
 
 from interactions.models import UserInteraction
+from recommendations.services import invalidate_user_recommendations_on_commit
 
 
 def _view_dedup_seconds() -> int:
@@ -38,12 +39,26 @@ def record_interaction(user, book, interaction_type: str, value: int | None = No
 
     - Chỉ ghi cho khách hàng đã đăng nhập (role = customer); không ghi cho quản trị viên.
     - Riêng `view`: không ghi lặp trong VIEW_DEDUP_MINUTES phút. Các loại khác không áp dụng.
+    - Lượt xem **đầu tiên** của cặp (người dùng, sách) xóa bộ nhớ đệm "Dành cho bạn" (04-goi-y.md
+      mục 9.2): sách mới vào hồ sơ CB và bị loại khỏi gợi ý. Xem lại thì không xóa, để không
+      tính lại danh sách sau mỗi lượt xem.
     """
     if user is None or not user.is_authenticated or user.role != user.Role.CUSTOMER:
         return None
-    if interaction_type == UserInteraction.Type.VIEW and not _should_record_view(user, book):
-        return None
-    return UserInteraction.objects.create(user=user, book=book, type=interaction_type, value=value)
+    first_view = False
+    if interaction_type == UserInteraction.Type.VIEW:
+        if not _should_record_view(user, book):
+            return None
+        first_view = not UserInteraction.objects.filter(
+            user=user, book=book, type=UserInteraction.Type.VIEW
+        ).exists()
+    interaction = UserInteraction.objects.create(
+        user=user, book=book, type=interaction_type, value=value
+    )
+    if first_view:
+        # Sau khi ghi dòng (và sau commit nếu đang trong transaction)
+        invalidate_user_recommendations_on_commit(user.pk)
+    return interaction
 
 
 def record_rating(user, book, value: int):
