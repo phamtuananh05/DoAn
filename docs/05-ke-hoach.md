@@ -265,6 +265,6 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
     - Giữ `db`, `redis`, `celery_worker`, `celery_beat`.
     - Cookie refresh token bật `Secure` khi có HTTPS.
     - `DRF_NUM_PROXIES=1` (Nginx đứng trước Gunicorn) để giới hạn tần suất lấy đúng IP người dùng; Nginx đặt `X-Forwarded-For`.
-  - Lệnh `python manage.py setup_demo`: nhập sách, tạo quản trị viên, sinh dữ liệu mô phỏng, huấn luyện mô hình, tất cả trong một lần.
+  - Lệnh `python manage.py setup_demo`: nhập sách, tạo quản trị viên, tạo tài khoản khách demo từ `DEMO_CUSTOMER_EMAIL`, `DEMO_CUSTOMER_PASSWORD` (`.env`), sinh dữ liệu mô phỏng, huấn luyện mô hình, tất cả trong một lần.
   - `README.md`: hướng dẫn chạy cả hai môi trường, tài khoản demo.
   - *Tiêu chí:* máy mới chỉ cần `docker compose -f docker-compose.prod.yml up` và `setup_demo` là demo được; đăng nhập, tải lại trang vẫn giữ phiên.

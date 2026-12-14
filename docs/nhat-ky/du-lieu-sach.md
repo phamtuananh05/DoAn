@@ -60,28 +60,29 @@ Nguyễn Nhật Ánh (19); Higashino Keigo, Agatha Christie, Dan Brown (4); Paul
 
 Tên sách và tác giả của các mục còn lại tôi khá chắc chắn. Phần kém chắc chắn nhất là **nhà xuất bản / đơn vị phát hành**, vì một đầu sách thường có nhiều ấn bản. Nên tra trên Fahasa, Tiki hoặc trang của nhà xuất bản.
 
-### 1. Nhà xuất bản: kém chắc chắn nhất (nên kiểm tra trước)
+### 1. Nhà xuất bản: còn chờ tra
 
-| Sách | Đang ghi | Ghi chú |
-|---|---|---|
-| Freakonomics - Kinh Tế Học Hài Hước (từ file mẫu) | NXB Lao Động | Không tìm được bản Việt |
-| Quốc Gia Khởi Nghiệp (từ file mẫu) | NXB Thế Giới | Có thể là Alpha Books |
-| Tâm Lý Học Về Tiền | NXB Dân Trí | Đoán, chưa xác minh |
-| Lược Sử Vạn Vật | NXB Dân Trí | Đoán, có thể là Nhã Nam |
-| Steve Jobs (Walter Isaacson) | NXB Trẻ | Có thể là Alpha Books |
-| Nhà Đầu Tư Thông Minh | NXB Thế Giới | Chưa xác minh |
-| Khởi Nghiệp Tinh Gọn | NXB Trẻ | Chưa xác minh |
-| Thay Đổi Tí Hon Hiệu Quả Bất Ngờ | Alpha Books | Tên sách đã xác minh, NXB chưa |
-| Sức Mạnh Của Thói Quen; Trí Tuệ Cảm Xúc; Phi Lý Trí | Alpha Books | Chưa xác minh |
-| 7 Thói Quen Hiệu Quả | NXB Tổng hợp TP.HCM | Bản dịch do Trường Doanh nhân PACE phát hành; NXB liên kết chưa rõ |
-| Nghĩ Giàu Và Làm Giàu; Người Giàu Có Nhất Thành Babylon; Bí Mật Tư Duy Triệu Phú | NXB Tổng hợp TP.HCM | Chưa xác minh |
-| Mật Mã Da Vinci; Thiên Thần Và Ác Quỷ; Hỏa Ngục | Bách Việt | Ấn bản 2006 của "Mật Mã Da Vinci" do NXB Văn hóa - Thông tin in |
-| Homo Deus; 21 Bài Học Cho Thế Kỷ 21; Súng, Vi Trùng Và Thép | NXB Thế Giới | Chưa xác minh |
-| Charlie Và Nhà Máy Sôcôla; Matilda | NXB Trẻ | Chưa xác minh |
-| Sự Im Lặng Của Bầy Cừu | Nhã Nam | Chưa xác minh |
-| Thời Xa Vắng | NXB Phụ Nữ | Chưa xác minh |
-| Bến Không Chồng | NXB Hội Nhà Văn | Chưa xác minh |
-| Veronika Quyết Chết; Bên Bờ Sông Piedra Tôi Ngồi Khóc | NXB Hội Nhà Văn | Đơn vị phát hành có thể là Nhã Nam |
+**a) Còn ghi tên công ty sách thay vì NXB** (31 sách, vi phạm quy ước ở mục "Sửa nhà xuất bản" bên dưới):
+
+| Đang ghi | Sách |
+|---|---|
+| Nhã Nam (24) | Totto-chan: Cô Bé Bên Cửa Sổ; Chuyện Con Mèo Dạy Hải Âu Bay; Rừng Na Uy; Kafka Bên Bờ Biển; Biên Niên Ký Chim Vặn Dây Cót; Trăm Năm Cô Đơn; Tình Yêu Thời Thổ Tả; Ký Sự Về Một Cái Chết Được Báo Trước; Giết Con Chim Nhại; 1984; Trại Súc Vật; Người Đua Diều; Ngàn Mặt Trời Rực Rỡ; Đại Gia Gatsby; Bắt Trẻ Đồng Xanh; Điều Kỳ Diệu Của Tiệm Tạp Hóa Namiya; Phía Sau Nghi Can X; Bạch Dạ Hành; Ác Ý; Sự Im Lặng Của Bầy Cừu; Tuổi Trẻ Đáng Giá Bao Nhiêu; Dám Bị Ghét; Dám Hạnh Phúc; Vũ Trụ |
+| Bách Việt (3) | Mật Mã Da Vinci; Thiên Thần Và Ác Quỷ; Hỏa Ngục |
+| Thái Hà Books (3) | Không Diệt Không Sinh Đừng Sợ Hãi; An Lạc Từng Bước Chân; Giận |
+| Alpha Books (1) | Trí Tuệ Xúc Cảm |
+
+**b) Đã ghi NXB nhưng chưa xác minh:**
+
+| Sách | Đang ghi |
+|---|---|
+| Quốc Gia Khởi Nghiệp | NXB Thế Giới |
+| Tâm Lý Học Về Tiền | NXB Dân Trí |
+| Nhà Đầu Tư Thông Minh | NXB Thế Giới |
+| 7 Thói Quen Hiệu Quả | NXB Tổng Hợp TP.HCM |
+| Nghĩ Giàu Và Làm Giàu; Người Giàu Có Nhất Thành Babylon; Bí Mật Tư Duy Triệu Phú | NXB Tổng Hợp TP.HCM |
+| Homo Deus: Lược Sử Tương Lai; 21 Bài Học Cho Thế Kỷ 21; Súng, Vi Trùng Và Thép | NXB Thế Giới |
+| Bến Không Chồng | NXB Hội Nhà Văn |
+| Veronika Quyết Chết; Bên Bờ Sông Piedra Tôi Ngồi Khóc | NXB Hội Nhà Văn |
 
 ### 2. Nhà xuất bản: các sách kinh điển có nhiều ấn bản
 
@@ -106,3 +107,27 @@ Mô tả được viết ở mức khái quát. Riêng 20 sách lấy từ file 
 ## Thay đổi sau đó
 
 - Đã xóa `data/books.sample.csv`: `data/books.csv` đã thay thế file này (20 sách đầu trùng nhau). Xóa để tránh việc nhập lại file mẫu ghi đè dữ liệu đã sửa trong `books.csv`. Các chỗ nhắc tới file mẫu trong `CLAUDE.md` và `docs/05-ke-hoach.md` đã được đổi sang `data/books.csv`.
+
+### Sửa nhà xuất bản theo kết quả tra cứu
+
+**Quy ước cột `publisher`:** ghi **nhà xuất bản** (`NXB ...`), không ghi công ty phát hành (Nhã Nam, Alpha Books, Bách Việt...). Tên NXB viết hoa chữ cái đầu mỗi âm tiết, ví dụ `NXB Hội Nhà Văn`, `NXB Tổng Hợp TP.HCM`, `NXB Khoa Học Xã Hội`, `NXB Lao Động - Xã Hội`.
+
+Các thay đổi dưới đây lấy theo **kết quả người dùng tự tra trên Fahasa/Tiki**:
+
+| Sách | Trước | Sau |
+|---|---|---|
+| Freakonomics - Kinh Tế Học Hài Hước | NXB Lao Động | NXB Lao Động - Xã Hội |
+| Lược Sử Vạn Vật | NXB Dân Trí | NXB Khoa Học Xã Hội |
+| Steve Jobs | NXB Trẻ | NXB Lao Động |
+| Khởi Nghiệp Tinh Gọn | NXB Trẻ | NXB Tổng Hợp TP.HCM |
+| Charlie Và Nhà Máy Sôcôla | NXB Trẻ | NXB Kim Đồng |
+| Matilda | NXB Trẻ | NXB Kim Đồng |
+| Thời Xa Vắng | NXB Phụ Nữ | NXB Văn Học |
+| Thay Đổi Tí Hon Hiệu Quả Bất Ngờ | Alpha Books | NXB Thế Giới |
+| Sức Mạnh Của Thói Quen | Alpha Books | NXB Lao Động - Xã Hội |
+| Phi Lý Trí | Alpha Books | NXB Lao Động |
+| Trí Tuệ Cảm Xúc (đổi **tên sách**) | Trí Tuệ Cảm Xúc | **Trí Tuệ Xúc Cảm** (đúng tên trên bìa bản Alpha Books; NXB vẫn chờ tra) |
+
+Chuẩn hóa viết hoa: `NXB Tổng hợp TP.HCM` → `NXB Tổng Hợp TP.HCM` (12 sách), `NXB Khoa học Xã hội` → `NXB Khoa Học Xã Hội`. Danh sách còn chờ tra: mục 1 của "DANH SÁCH CẦN NGƯỜI DÙNG KIỂM TRA LẠI".
+
+**Làm mới DB phát triển:** `docker compose down -v`, `up -d`, `migrate`, `import_books data/books.csv` (161 sách mới, 0 lỗi, 0 cảnh báo), `create_admin`, tạo lại tài khoản khách thử (tài khoản khách thử lấy từ DEMO_CUSTOMER_* trong .env). DB sau khi làm mới: 161 sách, 10 thể loại, 107 tác giả, 17 nhà xuất bản. Đăng nhập khách thử qua `/api/auth/login` trả 200. `down -v` xóa cả volume `node_modules` của frontend nên đã chạy lại `npm install`.
