@@ -5,7 +5,7 @@ import itertools
 import os
 import subprocess
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import timedelta
 from decimal import Decimal
 from io import StringIO
@@ -31,6 +31,7 @@ from orders.models import Order, OrderItem
 from orders.services import format_order_code
 from recommendations.services import user_home_cache_key
 from recommendations.simulation import (
+    FUNNEL_RATES,
     HISTORY_DAYS,
     RATING_GROUP,
     RATING_OTHER,
@@ -480,6 +481,47 @@ def test_rating_tiers(big_catalog):
         used.add(tier)
         assert tier[0] <= review.rating <= tier[1]
     assert used == {RATING_GROUP, RATING_PREFERRED, RATING_OTHER}
+
+
+def test_funnel_rates_follow_tiers(big_catalog):
+    """Sách thuộc nhóm đi sâu nhất trong phễu, rồi thể loại yêu thích, rồi sách khác (B16)."""
+    result = generate_simulated_data(password=PASSWORD, user_count=80, seed=42)
+    preferred = defaultdict(set)
+    for user_id, category_id in UserPreferredCategory.objects.filter(
+        user__is_simulated=True
+    ).values_list("user_id", "category_id"):
+        preferred[user_id].add(category_id)
+    book_categories = defaultdict(set)
+    for book in Book.objects.prefetch_related("categories"):
+        book_categories[book.id] = {c.id for c in book.categories.all()}
+
+    def tier_of(user_id, book_id):
+        if book_id in result.group_books[result.user_groups[user_id]]:
+            return RATING_GROUP
+        if book_categories[book_id] & preferred[user_id]:
+            return RATING_PREFERRED
+        return RATING_OTHER
+
+    counts = {tier: Counter() for tier in FUNNEL_RATES}
+    for kind in (T.VIEW, T.CART, T.PURCHASE, T.RATING):
+        for user_id, book_id in set(
+            UserInteraction.objects.filter(user__is_simulated=True, type=kind).values_list(
+                "user_id", "book_id"
+            )
+        ):
+            counts[tier_of(user_id, book_id)][kind] += 1
+
+    # Tỷ lệ thực tế mỗi bước (big_catalog không có sách hết hàng nên mua luôn qua giỏ)
+    rates = {
+        tier: (c[T.PURCHASE] / c[T.VIEW], c[T.RATING] / c[T.PURCHASE]) for tier, c in counts.items()
+    }
+    group, pref, other = rates[RATING_GROUP], rates[RATING_PREFERRED], rates[RATING_OTHER]
+    assert group[0] > pref[0] > other[0]
+    assert group[1] > pref[1] > other[1]
+    for tier, (purchase_rate, review_rate) in rates.items():
+        expected = FUNNEL_RATES[tier]
+        assert purchase_rate == pytest.approx(expected.engage * expected.purchase, abs=0.06)
+        assert review_rate == pytest.approx(expected.review, abs=0.08)
 
 
 def test_stats_report_matrix_books_and_groups(big_catalog):

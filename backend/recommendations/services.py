@@ -37,6 +37,23 @@ def invalidate_similar_cb_cache() -> None:
         cache.delete_many(keys)
 
 
+# Khóa bộ nhớ đệm "Người đọc sách này cũng thích" (CF sách – sách); xóa khi huấn luyện lại SVD
+SIMILAR_CF_CACHE_KEY = "rec:book:{book_id}:similar_cf"
+
+
+def similar_cf_cache_key(book_id: int) -> str:
+    return SIMILAR_CF_CACHE_KEY.format(book_id=book_id)
+
+
+def invalidate_similar_cf_cache() -> None:
+    """Xóa bộ nhớ đệm sách tương tự (CF) của mọi sách, kể cả sách bị ẩn (mục 9.2)."""
+    from catalog.models import Book
+
+    keys = [similar_cf_cache_key(book_id) for book_id in Book.objects.values_list("id", flat=True)]
+    if keys:
+        cache.delete_many(keys)
+
+
 def invalidate_user_recommendations(user_id: int) -> None:
     """Xóa bộ nhớ đệm gợi ý của khách hàng khi có hành vi mới.
 

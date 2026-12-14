@@ -1,6 +1,7 @@
 """Danh sách gợi ý theo vị trí hiển thị (04-goi-y.md mục 7).
 
 B14: "Sách tương tự". B15: "Bán chạy", "Đánh giá cao", "Dành cho bạn" (Preference → Popularity).
+B16: "Người đọc sách này cũng thích" (CF sách – sách, dự phòng CB).
 
 Mọi danh sách trả kèm `source` là phương pháp thực tế đã dùng (03-api.md mục 9) và không bao
 giờ rỗng khi còn sách hợp lệ (BR16).
@@ -11,10 +12,11 @@ from django.core.cache import cache
 
 from catalog.models import Book, Category
 from catalog.services import book_list_queryset
-from recommendations import content_based, popularity
+from recommendations import collaborative, content_based, popularity
 from recommendations.filters import filter_recommendable
-from recommendations.services import similar_cb_cache_key
+from recommendations.services import similar_cb_cache_key, similar_cf_cache_key
 
+SOURCE_CF = "cf"
 SOURCE_CB = "cb"
 SOURCE_PREFERENCE = "preference"
 SOURCE_POPULARITY = "popularity"
@@ -26,19 +28,36 @@ def books_in_order(book_ids: list[int]) -> list[Book]:
     return [by_id[i] for i in book_ids if i in by_id]
 
 
-def _cached_similar_ids(book_id: int, model) -> list[int]:
-    """Xếp hạng CB đã lưu sẵn (chưa lọc theo người dùng), đọc từ bộ nhớ đệm nếu có.
+def _cached_ranking(key: str, model, compute) -> list[int]:
+    """Xếp hạng sách – sách đã lưu sẵn (chưa lọc theo người dùng), đọc từ bộ nhớ đệm nếu có.
 
-    Bộ nhớ đệm không hết hạn, bị xóa khi huấn luyện lại TF-IDF (mục 9.2); kèm đường dẫn mô hình
-    để không dùng nhầm danh sách của mô hình cũ nếu request ghi lại ngay sau khi xóa.
+    Bộ nhớ đệm không hết hạn, bị xóa khi huấn luyện lại mô hình tương ứng (mục 9.2); kèm đường
+    dẫn mô hình để không dùng nhầm danh sách của mô hình cũ nếu request ghi lại ngay sau khi xóa.
     """
-    key = similar_cb_cache_key(book_id)
     cached = cache.get(key)
     if cached and cached.get("model") == model.artifact_path:
         return cached["ids"]
-    ids = [i for i, _ in content_based.similar_book_ids(book_id, model)]
+    ids = [i for i, _ in compute()]
     cache.set(key, {"model": model.artifact_path, "ids": ids}, timeout=None)
     return ids
+
+
+def _cached_similar_ids(book_id: int, model) -> list[int]:
+    """Xếp hạng CB (TF-IDF) của sách, qua bộ nhớ đệm `rec:book:{id}:similar_cb`."""
+    return _cached_ranking(
+        similar_cb_cache_key(book_id),
+        model,
+        lambda: content_based.similar_book_ids(book_id, model),
+    )
+
+
+def _cached_also_liked_ids(book_id: int, model) -> list[int]:
+    """Xếp hạng CF (cosine q_i) của sách, qua bộ nhớ đệm `rec:book:{id}:similar_cf`."""
+    return _cached_ranking(
+        similar_cf_cache_key(book_id),
+        model,
+        lambda: collaborative.similar_book_ids(book_id, model),
+    )
 
 
 def similar_books(book: Book, user=None) -> tuple[str, list[Book]]:
@@ -65,6 +84,34 @@ def similar_books(book: Book, user=None) -> tuple[str, list[Book]]:
             ids = filter_recommendable(ranked, **filter_args)
 
     source = SOURCE_CB if ids else SOURCE_POPULARITY
+    if len(ids) < limit:
+        ids = _fill(ids, popularity.ranked_ids(popularity.BESTSELLER), **filter_args)
+    return source, books_in_order(ids)
+
+
+def also_liked_books(book: Book, user=None) -> tuple[str, list[Book]]:
+    """ "Người đọc sách này cũng thích" (CF sách – sách, mục 4.2, 7), dự phòng CB.
+
+    - Có mô hình SVD và sách có trong mô hình (≥ `CF_MIN_BOOK_USERS` người dùng lúc huấn luyện):
+      xếp theo cosine q_i.
+    - Lọc như "Sách tương tự": sách đang xem, bị ẩn, hết hàng, đã mua, tối đa
+      `MAX_BOOKS_PER_AUTHOR` sách mỗi tác giả.
+    - Thiếu thì bổ sung từ "Sách tương tự" (CB, đã gồm bổ sung sách bán chạy).
+    `source` là bước đầu tiên trả được sách: `cf`, `cb` hoặc `popularity`.
+    """
+    limit = settings.RECOMMENDER["ALSO_LIKED_LIMIT"]
+    filter_args = {"limit": limit, "user": user, "exclude_ids": {book.id}}
+
+    ids: list[int] = []
+    model = collaborative.get_svd_model()
+    if model is not None and model.has_book(book.id):
+        ids = filter_recommendable(_cached_also_liked_ids(book.id, model), **filter_args)
+    if ids and len(ids) >= limit:
+        return SOURCE_CF, books_in_order(ids)
+
+    fallback_source, fallback_books = similar_books(book, user)
+    source = SOURCE_CF if ids else fallback_source
+    ids = _fill(ids, [b.id for b in fallback_books], **filter_args)
     if len(ids) < limit:
         ids = _fill(ids, popularity.ranked_ids(popularity.BESTSELLER), **filter_args)
     return source, books_in_order(ids)

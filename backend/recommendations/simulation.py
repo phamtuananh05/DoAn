@@ -16,6 +16,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
+from typing import NamedTuple
 
 from django.conf import settings
 from django.contrib.auth.hashers import make_password
@@ -62,11 +63,7 @@ TASTE_GROUP_SHARE = 0.3
 
 # Số lần xem một sách: (số lần, xác suất)
 VIEW_COUNT_DISTRIBUTION = ((1, 0.70), (2, 0.15), (3, 0.075), (4, 0.075))
-# Phễu
-ENGAGE_RATE = 0.4  # xem → yêu thích hoặc thêm giỏ
-WISHLIST_SHARE = 0.5  # trong số trên: yêu thích (còn lại thêm giỏ)
-PURCHASE_RATE = 0.5  # yêu thích/giỏ → mua
-REVIEW_RATE = 0.6  # mua → đánh giá
+WISHLIST_SHARE = 0.5  # trong số sách đi tiếp sau bước xem: yêu thích (còn lại thêm giỏ)
 ORDER_SIZE_RANGE = (1, 3)  # số sách mỗi đơn
 REVIEW_EMPTY_COMMENT_RATE = 0.3
 
@@ -74,6 +71,22 @@ REVIEW_EMPTY_COMMENT_RATE = 0.3
 RATING_GROUP = (4, 5)  # sách thuộc tập của nhóm
 RATING_PREFERRED = (3, 5)  # thể loại yêu thích, không thuộc tập của nhóm
 RATING_OTHER = (2, 4)
+
+
+class FunnelRates(NamedTuple):
+    engage: float  # xem → yêu thích hoặc thêm giỏ
+    purchase: float  # yêu thích/giỏ → mua
+    review: float  # mua → đánh giá
+
+
+# Phễu theo cùng 3 mức với số sao: người dùng thích sách nào thì tương tác sâu hơn với sách đó.
+# Nếu phễu như nhau cho mọi sách, điểm quan tâm (1–5) của sách trong nhóm gần bằng sách khác,
+# tín hiệu nhóm chỉ còn ở việc chọn sách nào, và SVD (học giá trị điểm) không học được (B16).
+FUNNEL_RATES = {
+    RATING_GROUP: FunnelRates(engage=0.7, purchase=0.7, review=0.8),
+    RATING_PREFERRED: FunnelRates(engage=0.4, purchase=0.5, review=0.6),
+    RATING_OTHER: FunnelRates(engage=0.25, purchase=0.4, review=0.5),
+}
 
 # Thời gian: mọi mốc nằm trong HISTORY_DAYS ngày gần nhất
 HISTORY_DAYS = 90
@@ -332,11 +345,12 @@ def _choose_books(
 def _plan_pair(
     rng: random.Random, book: _BookInfo, rating_range, joined: datetime, now: datetime
 ) -> _Pair:
-    """Quyết định cặp đi tới bước nào của phễu, rồi đặt thời gian các bước."""
-    engaged = rng.random() < ENGAGE_RATE
+    """Quyết định cặp đi tới bước nào của phễu (tỷ lệ theo mức của sách), rồi đặt thời gian."""
+    rates = FUNNEL_RATES[rating_range]
+    engaged = rng.random() < rates.engage
     wishlist = engaged and (not book.in_stock or rng.random() < WISHLIST_SHARE)
-    purchased = engaged and book.in_stock and rng.random() < PURCHASE_RATE
-    reviewed = purchased and rng.random() < REVIEW_RATE
+    purchased = engaged and book.in_stock and rng.random() < rates.purchase
+    reviewed = purchased and rng.random() < rates.review
     stage = (
         "reviewed" if reviewed else "purchased" if purchased else "engaged" if engaged else "view"
     )

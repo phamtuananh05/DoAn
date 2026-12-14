@@ -183,12 +183,22 @@ RECOMMENDER = {
     # Sách tương tự: số lưu sẵn mỗi sách / số hiển thị
     "SIMILAR_BOOKS_STORED": 50,
     "SIMILAR_BOOKS_LIMIT": 8,
-    # Collaborative (SVD)
-    "SVD_PARAMS": {"n_factors": 50, "n_epochs": 20, "lr_all": 0.005, "reg_all": 0.02},
+    # Collaborative (SVD, mục 4); random_state cố định để huấn luyện tất định
+    "SVD_PARAMS": {
+        "n_factors": 50,
+        "n_epochs": 20,
+        "lr_all": 0.005,
+        "reg_all": 0.02,
+        "random_state": 42,
+    },
+    # Ngưỡng huấn luyện, tính sau khi lọc ma trận
     "SVD_MIN_USERS": 50,
     "SVD_MIN_PAIRS": 1000,
+    # Lọc ma trận (lặp đến khi ổn định): người dùng ≥ 5 sách, sách ≥ 5 người dùng
     "CF_MIN_USER_BOOKS": 5,
     "CF_MIN_BOOK_USERS": 5,
+    # Số sách hiển thị ở "Người đọc sách này cũng thích" (mục 7)
+    "ALSO_LIKED_LIMIT": 8,
     # Hybrid: alpha theo số sách đã tương tác n (n < 5 / 5 ≤ n < 20 / n ≥ 20)
     "HYBRID_ALPHA": {"low": 1.0, "mid": 0.7, "high": 0.4},
     "HYBRID_THRESHOLDS": (5, 20),

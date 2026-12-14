@@ -214,7 +214,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - *Tài liệu:* `04-goi-y.md` mục 6, 7.
   - *Tiêu chí:* sách 1 đánh giá 5 sao không vượt sách nhiều đánh giá 4,8 sao.
 
-- [ ] **B16. Collaborative Filtering (SVD)**
+- [x] **B16. Collaborative Filtering (SVD)**
   - Xây ma trận điểm, huấn luyện Surprise SVD, dự đoán người dùng – sách, sách – sách từ `q_i`; kiểm tra các ngưỡng.
   - API `GET /api/books/{slug}/also-liked`.
   - *Tài liệu:* `04-goi-y.md` mục 2, 4.

@@ -63,9 +63,11 @@ def test_recommender_params():
         "n_epochs": 20,
         "lr_all": 0.005,
         "reg_all": 0.02,
+        "random_state": 42,
     }
     assert (rec["SVD_MIN_USERS"], rec["SVD_MIN_PAIRS"]) == (50, 1000)
     assert (rec["CF_MIN_USER_BOOKS"], rec["CF_MIN_BOOK_USERS"]) == (5, 5)
+    assert rec["ALSO_LIKED_LIMIT"] == 8
     assert rec["HYBRID_ALPHA"] == {"low": 1.0, "mid": 0.7, "high": 0.4}
     assert rec["HYBRID_THRESHOLDS"] == (5, 20)
     assert rec["CANDIDATES_PER_METHOD"] == 100

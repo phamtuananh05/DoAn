@@ -112,10 +112,14 @@ TfidfVectorizer(ngram_range=(1, 2), min_df=1, max_df=0.8, sublinear_tf=True)
 ### 4.1. Mô hình
 
 - Thư viện **Surprise**, thuật toán `SVD`, thang điểm `Reader(rating_scale=(1, 5))`.
-- Tham số khởi đầu: `n_factors=50`, `n_epochs=20`, `lr_all=0.005`, `reg_all=0.02`. Tinh chỉnh bằng `GridSearchCV` khi đánh giá.
+- Tham số khởi đầu: `n_factors=50`, `n_epochs=20`, `lr_all=0.005`, `reg_all=0.02`, `random_state=42` (cố định để huấn luyện tất định). Tinh chỉnh bằng `GridSearchCV` khi đánh giá.
+- **Ma trận đầu vào:** điểm mục 2.2 của mọi cặp (người dùng, sách đang bán), gồm cả người dùng thật và người dùng mô phỏng (kể cả tài khoản bị khóa: hành vi đã có vẫn là dữ liệu sở thích). Lọc ở mục 4.3.
 - Kết quả huấn luyện gồm:
-  - **Vector người dùng** `p_u` và **vector sách** `q_i`.
-  - Điểm dự đoán `r̂(u, i)` cho cặp người dùng – sách chưa tương tác.
+  - **Vector người dùng** `p_u` và **vector sách** `q_i`, độ lệch `b_u`, `b_i` và trung bình `μ`.
+  - Điểm dự đoán `r̂(u, i) = μ + b_u + b_i + q_i·p_u`, cắt về [1, 5] (giống `SVD.predict` của Surprise).
+  - **Top 50 sách tương tự** (`SIMILAR_BOOKS_STORED`) cho mỗi sách theo Cosine giữa các `q_i`, chỉ giữ điểm > 0; cùng điểm thì id tăng dần.
+- Mô hình lưu dưới dạng mảng numpy (không lưu đối tượng Surprise), nên nạp và dự đoán không cần Surprise.
+- Chỉ số `rmse_train` ghi khi huấn luyện là RMSE trên **chính tập huấn luyện** (mức khớp dữ liệu), không phải kết quả đánh giá; đánh giá trên tập kiểm tra ở mục 11.
 
 ### 4.2. Cách dùng kết quả theo tình huống
 
@@ -126,9 +130,10 @@ TfidfVectorizer(ngram_range=(1, 2), min_df=1, max_df=0.8, sublinear_tf=True)
 
 ### 4.3. Điều kiện sử dụng
 
-- **Toàn hệ thống:** chỉ huấn luyện SVD khi có ít nhất **50 người dùng** và **1.000 cặp (người dùng, sách)**. Chưa đủ thì bỏ qua CF.
-- **Từng người dùng:** chỉ dùng CF khi người dùng có trong dữ liệu huấn luyện và đã tương tác với ít nhất **5 sách**.
-- **Từng sách:** chỉ dùng gợi ý sách – sách của CF khi sách có ít nhất **5 người dùng** tương tác. Nếu không, dùng gợi ý sách – sách của CB.
+- **Lọc ma trận khi huấn luyện (lặp đến khi ổn định):** bỏ người dùng dưới **5 sách** (`CF_MIN_USER_BOOKS`), rồi bỏ sách dưới **5 người dùng** (`CF_MIN_BOOK_USERS`). Bỏ sách có thể làm một người tụt dưới 5 sách, nên lặp lại đến khi không loại thêm được gì. Vì vậy người dùng, sách **có trong mô hình** là đủ điều kiện dùng CF.
+- **Toàn hệ thống:** chỉ huấn luyện SVD khi ma trận **sau khi lọc** có ít nhất **50 người dùng** và **1.000 cặp (người dùng, sách)**. Chưa đủ thì lần huấn luyện ghi `failed` (`error_message` nêu số người dùng, số cặp và ngưỡng; ghi kèm `num_users`, `num_books`, `num_interactions`). **Mô hình SVD cũ (nếu có) vẫn được dùng**, theo quy tắc chỉ chuyển mô hình khi huấn luyện thành công. Chưa từng có mô hình thì bỏ qua CF: Hybrid dùng α = 1 (CB), *"Người đọc sách này cũng thích"* dùng CB.
+- **Từng người dùng:** chỉ dùng CF khi người dùng có trong mô hình (đã đủ 5 sách lúc huấn luyện). Không có thì điểm CF rỗng, Hybrid dùng α = 1.
+- **Từng sách:** chỉ dùng gợi ý sách – sách của CF khi sách có trong mô hình (đủ 5 người dùng lúc huấn luyện). Nếu không, dùng gợi ý sách – sách của CB.
 
 ## 5. Hybrid Filtering
 
@@ -244,7 +249,7 @@ Trước B18, `GET /api/books?q=` cung cấp tìm kiếm đơn giản (`unaccent
 - Mỗi lần huấn luyện ghi một dòng cho **mỗi loại mô hình** vào `model_training_runs` (huấn luyện `all` tạo hai dòng `tfidf` và `svd`).
 - Thay đổi sách được báo qua `recommendations/services.py::on_book_content_changed(book_id)`. Ở B09 hàm này để rỗng; B19 nối vào tác vụ Celery (gộp thay đổi trong 5 phút).
 - Mô hình lưu ở `artifacts/<loại>/<thời gian>.joblib`, ghi qua file tạm rồi đổi tên. Hệ thống chỉ chuyển sang mô hình mới khi huấn luyện **thành công**; nếu lỗi thì giữ mô hình cũ.
-- **Mô hình đang dùng** của mỗi loại là dòng `model_training_runs` có `status = success` mới nhất (`artifact_path` tương đối với `artifacts/`). Từ B14, `train_tfidf` đã ghi dòng này (`running` → `success`/`failed`); lệnh `python manage.py train_recommender --model tfidf` huấn luyện thủ công. B19 bổ sung tác vụ Celery, chặn chạy trùng, xử lý lần chạy treo và API quản trị.
+- **Mô hình đang dùng** của mỗi loại là dòng `model_training_runs` có `status = success` mới nhất (`artifact_path` tương đối với `artifacts/`). Từ B14, `train_tfidf` đã ghi dòng này (`running` → `success`/`failed`); từ B16, `train_svd` cũng vậy. Lệnh `python manage.py train_recommender --model {tfidf,svd,all}` huấn luyện thủ công (`all`: một loại lỗi không chặn loại kia). B19 bổ sung tác vụ Celery, chặn chạy trùng, xử lý lần chạy treo và API quản trị.
 - Mỗi tiến trình (backend, Celery worker) giữ mô hình trong bộ nhớ. Mỗi lần dùng, tiến trình đọc `artifact_path` của lần thành công mới nhất và nạp lại nếu đường dẫn đổi. **Request không bao giờ huấn luyện**: chưa có mô hình thì dùng phương án dự phòng.
 - `books.updated_at` không dùng để quyết định huấn luyện lại, vì cột này không đổi khi sửa tác giả, thể loại của sách hay đổi tên tác giả, thể loại, NXB. Thay đổi được báo qua `on_book_content_changed`.
 
@@ -254,7 +259,7 @@ Trước B18, `GET /api/books?q=` cung cấp tìm kiếm đơn giản (`unaccent
 |---|---|---|
 | `rec:user:{id}:home` | Danh sách *"Dành cho bạn"* | 1 giờ; xóa khi người dùng mua, đánh giá, yêu thích hoặc đổi thể loại quan tâm |
 | `rec:book:{id}:similar_cb` | Sách tương tự (CB): xếp hạng chưa lọc theo người dùng, kèm đường dẫn mô hình | Không hết hạn; xóa khi huấn luyện lại TF-IDF. Đường dẫn mô hình khác mô hình đang dùng thì tính lại |
-| `rec:book:{id}:similar_cf` | Sách tương tự (CF) | Khi huấn luyện lại SVD |
+| `rec:book:{id}:similar_cf` | Sách tương tự (CF, cosine `q_i`): xếp hạng chưa lọc theo người dùng, kèm đường dẫn mô hình | Không hết hạn; xóa khi huấn luyện lại SVD. Đường dẫn mô hình khác mô hình đang dùng thì tính lại |
 | `rec:popular:{bestseller,top_rated,combined}` | Thứ tự toàn bộ sách đang bán theo bán chạy, đánh giá cao, điểm phổ biến kết hợp (chưa lọc theo người dùng) | 10 phút (`POPULAR_CACHE_SECONDS`); không xóa chủ động khi đơn hoàn thành, đánh giá thay đổi hay sửa sách, vì sách ẩn, hết hàng, đã mua đã được lọc lại khi đọc |
 | `search:popular_keywords` | Từ khóa phổ biến | 10 phút |
 
@@ -268,7 +273,7 @@ Script `python manage.py generate_simulated_data [--users 300] [--seed 42]`:
 
 - Tạo **300 khách hàng giả** (`users.is_simulated = TRUE`), email dạng `sim001@sim.local` … `sim300@sim.local`, mật khẩu chung lấy từ biến môi trường `SIMULATED_USER_PASSWORD`. Mỗi người thích ngẫu nhiên 1–3 thể loại (ghi vào `user_preferred_categories`).
 - Mỗi người có **10–60 lượt tương tác**, tức 10–60 **sách khác nhau** đã xem (không vượt quá số sách đang bán). Cách chọn sách xem mục "Giả định mô phỏng" bên dưới.
-- Tạo hành vi theo phễu: xem → (40%) yêu thích hoặc thêm giỏ (mỗi loại 50%) → (50%) mua → (60%) đánh giá.
+- Tạo hành vi theo phễu: xem → yêu thích hoặc thêm giỏ (mỗi loại 50%) → mua → đánh giá. Tỷ lệ đi tiếp mỗi bước theo **3 mức** của sách, giống số sao (bảng "Giả định mô phỏng"): sách thuộc tập nhóm 70% → 70% → 80%; sách thuộc thể loại yêu thích (ngoài tập nhóm) 40% → 50% → 60%; sách khác 25% → 40% → 50%.
   - Xem: 70% xem 1 lần, 15% xem 2 lần, 15% xem 3–4 lần; các lần xem cùng sách cách nhau ít nhất `VIEW_DEDUP_MINUTES` (đúng quy tắc chống đếm trùng ở mục 2.1).
   - Chỉ dùng sách đang bán (`is_active`); thêm giỏ và mua chỉ với sách còn hàng (`stock ≥ 1`).
 - **Dữ liệu nhất quán với nghiệp vụ:**
@@ -296,7 +301,10 @@ Dữ liệu thật không có sẵn, nên hành vi được sinh theo các giả
 | Tỷ lệ sách mỗi người lấy **đều** từ tập sách của nhóm | 30% (`TASTE_GROUP_SHARE`) |
 | Phần còn lại chọn **theo trọng số phổ biến**, không lặp: thể loại yêu thích / thể loại khác (thể loại yêu thích thiếu sách thì bù bằng sách khác) | 80% / 20% |
 | Số sao: sách thuộc tập của nhóm / thuộc thể loại yêu thích (ngoài tập nhóm) / sách khác | 4–5 / 3–5 / 2–4 |
+| **Phễu theo cùng 3 mức** (`FUNNEL_RATES`): tỷ lệ xem → yêu thích/giỏ → mua → đánh giá. Giả định: người dùng thích sách nào thì tương tác sâu hơn với sách đó | nhóm 0,7 / 0,7 / 0,8; thể loại yêu thích 0,4 / 0,5 / 0,6; khác 0,25 / 0,4 / 0,5 |
 | Bình luận đánh giá: mẫu câu theo số sao; tỷ lệ để trống | 30% |
+
+**Lý do phễu 3 mức (B16):** ban đầu phễu như nhau cho mọi sách (40% → 50% → 60%). Khi đó điểm quan tâm (1–5) của sách trong nhóm gần bằng sách khác: tín hiệu nhóm chỉ nằm ở việc người dùng **chọn sách nào**. SVD học **giá trị điểm** của các cặp đã quan sát, không học tín hiệu "chọn sách nào", nên không học được nhóm (sách của nhóm được dự đoán cao hơn chỉ ở 171/283 người, chênh 0,02 sao). Phễu 3 mức tạo chênh lệch điểm giữa các mức. Kết quả đo và giới hạn còn lại ghi ở `docs/nhat-ky/B16.md`.
 
 Script `python manage.py clear_simulated_data`:
 
@@ -331,9 +339,10 @@ Toàn bộ tham số khai báo tập trung trong `settings.RECOMMENDER`:
 | Số sao tối thiểu để sách vào hồ sơ CB (`CB_PROFILE_MIN_RATING`) | 3. Sách đánh giá ≤ 2 sao là sách bị chê, không dùng để tìm sách giống |
 | Số sách tương tự lưu sẵn mỗi sách (`SIMILAR_BOOKS_STORED`) | 50. Lưu dư để sau khi lọc (ẩn, hết hàng, đã mua, 3 sách/tác giả) vẫn đủ số cần hiển thị |
 | Số sách hiển thị ở *"Sách tương tự"* (`SIMILAR_BOOKS_LIMIT`) | 8 (mục 7) |
-| Tham số SVD | `n_factors=50`, `n_epochs=20`, `lr_all=0.005`, `reg_all=0.02` |
-| Ngưỡng huấn luyện SVD | 50 người dùng, 1.000 cặp |
-| Ngưỡng dùng CF cho người dùng / sách | 5 sách / 5 người dùng |
+| Tham số SVD (`SVD_PARAMS`) | `n_factors=50`, `n_epochs=20`, `lr_all=0.005`, `reg_all=0.02`, `random_state=42` (tất định) |
+| Ngưỡng huấn luyện SVD (`SVD_MIN_USERS`, `SVD_MIN_PAIRS`) | 50 người dùng, 1.000 cặp, tính sau khi lọc |
+| Ngưỡng dùng CF cho người dùng / sách (`CF_MIN_USER_BOOKS`, `CF_MIN_BOOK_USERS`) | 5 sách / 5 người dùng; dùng để lọc ma trận khi huấn luyện, lặp đến khi ổn định (mục 4.3) |
+| Số sách hiển thị ở *"Người đọc sách này cũng thích"* (`ALSO_LIKED_LIMIT`) | 8 (mục 7) |
 | Trọng số α | 1,0 / 0,7 / 0,4 (ngưỡng n: 5 và 20) |
 | Số ứng viên mỗi phương pháp | 100 |
 | Số sách tối đa cùng tác giả | 3 |

@@ -11,7 +11,7 @@ from accounts.factories import UserFactory, UserPreferredCategoryFactory
 from catalog.factories import AuthorFactory, BookFactory, CategoryFactory, PublisherFactory
 from catalog.models import Author, Book, BookAuthor, BookCategory, Category
 from interactions.factories import UserInteractionFactory
-from recommendations import content_based
+from recommendations import artifacts, content_based
 from recommendations.content_based import (
     TrainingError,
     book_document,
@@ -239,10 +239,8 @@ def test_get_model_none_until_trained_and_never_trains(corpus):
 def test_loaded_model_is_reused_and_reloaded_when_path_changes(corpus, monkeypatch):
     train_tfidf()
     calls = []
-    original = content_based.joblib.load
-    monkeypatch.setattr(
-        content_based.joblib, "load", lambda path: calls.append(path) or original(path)
-    )
+    original = artifacts.joblib.load
+    monkeypatch.setattr(artifacts.joblib, "load", lambda path: calls.append(path) or original(path))
     first = get_tfidf_model()
     assert get_tfidf_model() is first
     assert len(calls) == 1

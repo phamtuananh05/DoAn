@@ -9,12 +9,9 @@ Mô hình lưu ở `ARTIFACTS_DIR/tfidf/<thời gian>.joblib`; mô hình đang d
 """
 
 import logging
-import os
-import threading
 import time
 from dataclasses import dataclass, field
 
-import joblib
 import numpy as np
 from django.conf import settings
 from django.db import transaction
@@ -26,6 +23,8 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 
 from accounts.models import UserPreferredCategory
 from catalog.models import Book, BookAuthor
+from recommendations import artifacts
+from recommendations.artifacts import TrainingError
 from recommendations.models import ModelTrainingRun
 from recommendations.scoring import interest_scores
 from recommendations.services import invalidate_similar_cb_cache
@@ -37,10 +36,6 @@ MODEL_VERSION = 1
 MODEL_SUBDIR = "tfidf"
 # Ranh giới giữa các trường (và các lần lặp của một trường): không tạo bigram qua ranh giới
 SEGMENT_SEPARATOR = "\n"
-
-
-class TrainingError(Exception):
-    """Lỗi huấn luyện có thông báo cho quản trị viên (tiếng Việt)."""
 
 
 class SyllableAnalyzer:
@@ -161,7 +156,15 @@ def rank_scores(scores: np.ndarray, ids: np.ndarray) -> np.ndarray:
 
 def _top_similar(matrix: sparse.csr_matrix, ids: np.ndarray, k: int):
     """Top k sách tương tự cho mỗi sách (không gồm chính nó)."""
-    sims = (matrix @ matrix.T).toarray()
+    return top_k_similar((matrix @ matrix.T).toarray(), ids, k)
+
+
+def top_k_similar(sims: np.ndarray, ids: np.ndarray, k: int):
+    """Từ ma trận tương đồng đầy đủ (sách × sách): top k mỗi dòng, không gồm chính nó.
+
+    Xếp theo điểm giảm dần, cùng điểm thì id tăng dần. Dùng chung cho CB (TF-IDF) và CF (`q_i`).
+    """
+    sims = np.array(sims, dtype=np.float64, copy=True)
     n = len(ids)
     np.fill_diagonal(sims, -np.inf)
     k = min(k, n - 1)
@@ -208,23 +211,9 @@ def build_tfidf_model() -> TfidfModel:
     )
 
 
-def _artifacts_root():
-    return settings.ARTIFACTS_DIR.resolve()
-
-
 def save_model(model: TfidfModel) -> str:
-    """Ghi mô hình qua file tạm rồi đổi tên (nguyên tử). Trả đường dẫn tương đối ARTIFACTS_DIR."""
-    folder = _artifacts_root() / MODEL_SUBDIR
-    folder.mkdir(parents=True, exist_ok=True)
-    name = f"{model.built_at:%Y%m%dT%H%M%S%f}.joblib"
-    target = folder / name
-    tmp = folder / f".{name}.tmp"
-    try:
-        joblib.dump(model, tmp)
-        os.replace(tmp, target)
-    finally:
-        tmp.unlink(missing_ok=True)
-    return f"{MODEL_SUBDIR}/{name}"
+    """Ghi mô hình vào `ARTIFACTS_DIR/tfidf/` (nguyên tử). Trả đường dẫn tương đối ARTIFACTS_DIR."""
+    return artifacts.save_artifact(model, MODEL_SUBDIR)
 
 
 def train_tfidf(trigger: str = ModelTrainingRun.Trigger.MANUAL, triggered_by=None):
@@ -269,20 +258,9 @@ def train_tfidf(trigger: str = ModelTrainingRun.Trigger.MANUAL, triggered_by=Non
 
 # ===== Nạp mô hình (giữ trong bộ nhớ tiến trình) =====
 
-_loaded_lock = threading.Lock()
-_loaded: dict = {"path": None, "model": None}
-
 
 def current_tfidf_run():
-    return (
-        ModelTrainingRun.objects.filter(
-            model_type=ModelTrainingRun.ModelType.TFIDF,
-            status=ModelTrainingRun.Status.SUCCESS,
-        )
-        .exclude(artifact_path="")
-        .order_by("-finished_at", "-id")
-        .first()
-    )
+    return artifacts.current_run(ModelTrainingRun.ModelType.TFIDF)
 
 
 def get_tfidf_model() -> TfidfModel | None:
@@ -291,29 +269,12 @@ def get_tfidf_model() -> TfidfModel | None:
     Mỗi lần gọi đọc đường dẫn của lần huấn luyện thành công mới nhất (một truy vấn);
     đường dẫn đổi (tiến trình khác vừa huấn luyện) thì nạp lại file. Không huấn luyện ở đây.
     """
-    run = current_tfidf_run()
-    if run is None:
-        return None
-    path = run.artifact_path
-    with _loaded_lock:
-        if _loaded["path"] == path:
-            return _loaded["model"]
-    root = _artifacts_root()
-    full_path = (root / path).resolve()
-    if not full_path.is_relative_to(root) or not full_path.is_file():
-        logger.error("Không tìm thấy file mô hình TF-IDF: %s", path)
-        return None
-    model = joblib.load(full_path)
-    model.artifact_path = path
-    with _loaded_lock:
-        _loaded["path"], _loaded["model"] = path, model
-    return model
+    return artifacts.load_model(ModelTrainingRun.ModelType.TFIDF)
 
 
 def clear_loaded_model() -> None:
-    """Bỏ mô hình đang giữ trong bộ nhớ (dùng trong test)."""
-    with _loaded_lock:
-        _loaded["path"], _loaded["model"] = None, None
+    """Bỏ mọi mô hình gợi ý đang giữ trong bộ nhớ (dùng trong test)."""
+    artifacts.clear_loaded_models()
 
 
 # ===== Sách tương tự (mục 3.4) =====
