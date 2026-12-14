@@ -95,12 +95,14 @@ docker compose logs -f backend
 docker compose restart celery_worker celery_beat   # sau khi sửa code task Celery
 docker compose exec frontend npm install           # khi thêm package frontend (node_modules nằm trong named volume)
 docker compose build backend celery_worker celery_beat && docker compose up -d   # sau khi sửa requirements*.txt
+docker compose down -v && docker compose up -d     # làm mới toàn bộ (xóa cả DB, media, artifacts)
+docker compose exec frontend npm install           # bắt buộc chạy sau "docker compose down -v": volume node_modules bị xóa
 
 # Lệnh Django (chạy trong container)
 docker compose exec backend python manage.py migrate
 docker compose exec backend python manage.py import_books data/books.csv
 docker compose exec backend python manage.py create_admin
-docker compose exec backend python manage.py generate_simulated_data
+docker compose exec backend python manage.py generate_simulated_data   # --users 300 --seed 42 (mặc định); chạy clear trước nếu đã có
 docker compose exec backend python manage.py clear_simulated_data
 docker compose exec backend python manage.py evaluate_recommender
 docker compose exec backend python manage.py setup_demo

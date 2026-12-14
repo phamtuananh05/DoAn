@@ -227,25 +227,45 @@ Việc xóa bộ nhớ đệm khi người dùng có hành vi mới giúp phần
 
 ## 10. Dữ liệu mô phỏng
 
-Script `python manage.py generate_simulated_data`:
+Script `python manage.py generate_simulated_data [--users 300] [--seed 42]`:
 
 - Tạo **300 khách hàng giả** (`users.is_simulated = TRUE`), email dạng `sim001@sim.local` … `sim300@sim.local`, mật khẩu chung lấy từ biến môi trường `SIMULATED_USER_PASSWORD`. Mỗi người thích ngẫu nhiên 1–3 thể loại (ghi vào `user_preferred_categories`).
-- Mỗi người có **10–60 lượt tương tác**, trong đó **80%** thuộc thể loại yêu thích.
-- Tạo hành vi theo phễu: xem → (40%) yêu thích hoặc thêm giỏ → (50%) mua → (60%) đánh giá.
-- Sách thuộc thể loại yêu thích được đánh giá 4–5 sao; sách khác 2–4 sao.
+- Mỗi người có **10–60 lượt tương tác**, tức 10–60 **sách khác nhau** đã xem (không vượt quá số sách đang bán). Cách chọn sách xem mục "Giả định mô phỏng" bên dưới.
+- Tạo hành vi theo phễu: xem → (40%) yêu thích hoặc thêm giỏ (mỗi loại 50%) → (50%) mua → (60%) đánh giá.
+  - Xem: 70% xem 1 lần, 15% xem 2 lần, 15% xem 3–4 lần; các lần xem cùng sách cách nhau ít nhất `VIEW_DEDUP_MINUTES` (đúng quy tắc chống đếm trùng ở mục 2.1).
+  - Chỉ dùng sách đang bán (`is_active`); thêm giỏ và mua chỉ với sách còn hàng (`stock ≥ 1`).
 - **Dữ liệu nhất quán với nghiệp vụ:**
-  - "Mua" tạo **đơn hàng thật** trạng thái `completed` (có `order_items`, snapshot như đơn thường) và dòng `purchase`.
+  - "Mua" tạo **đơn hàng thật** trạng thái `completed` (có `order_items`, snapshot như đơn thường, `shipping_fee` lấy từ `settings.SHIPPING_FEE`, mã đơn sinh bằng `format_order_code`) và dòng `purchase`. Sách mua của một người được gom thành đơn 1–3 cuốn theo thứ tự thời gian, mỗi cuốn số lượng 1.
+  - Như luồng thật, sách mua luôn có dòng `cart` trước đó (sách đi từ yêu thích được thêm giỏ rồi mới mua); sách đã mua không còn trong `cart_items`.
   - "Đánh giá" tạo **`reviews` thật** (chỉ với sách đã có trong đơn `completed`, đúng BR11) và dòng `rating`.
   - "Yêu thích", "thêm giỏ" tạo dòng `wishlists`/`cart_items` tương ứng.
   - Mọi dòng `user_interactions` có `is_simulated = TRUE`.
   - Đơn mô phỏng **không trừ tồn kho**.
-- `created_at` của tương tác, đơn, đánh giá và `completed_at` của đơn được **rải ngẫu nhiên trong 90 ngày gần nhất**, đúng thứ tự phễu (xem trước, mua sau, đánh giá sau khi hoàn thành).
-- Sau khi tạo, **tính lại** `sold_count`, `avg_rating`, `rating_count` của mọi sách từ dữ liệu trong DB.
+- `created_at` của tương tác, đơn, đánh giá và `completed_at` của đơn được **rải ngẫu nhiên trong 90 ngày gần nhất**, đúng thứ tự phễu (xem trước, mua sau, đánh giá sau khi hoàn thành); `date_joined` của người dùng giả từ 90 đến 20 ngày trước, trước lần xem đầu tiên.
+- Sau khi tạo, **tính lại** `sold_count`, `avg_rating`, `rating_count` của mọi sách từ dữ liệu trong DB (`catalog/services.py::recalculate_all_book_stats`).
+- **Tái lập:** mọi lựa chọn ngẫu nhiên dùng một bộ sinh số theo `--seed` (mặc định 42), sách và thể loại đọc theo id; cùng bộ sách và cùng seed tạo lại đúng bộ dữ liệu (thời gian tính tương đối so với lúc chạy). Toàn bộ chạy trong một transaction, ghi bằng `bulk_create`; không dùng thư viện test (factory_boy) để chạy được ở môi trường chạy thật.
+- Đã có dữ liệu mô phỏng thì lệnh từ chối chạy (phải `clear_simulated_data` trước). Sau khi tạo, lệnh in thống kê: số người dùng, số tương tác theo loại, số đơn, số đánh giá, mật độ ma trận người dùng × sách, phân bố lượt tương tác theo sách, số người mỗi nhóm sở thích.
+
+### Giả định mô phỏng
+
+Dữ liệu thật không có sẵn, nên hành vi được sinh theo các giả định dưới đây (hằng số trong `recommendations/simulation.py`). Đây là **giả định**, không phải dữ liệu đo được; báo cáo nêu trong phần hạn chế. Mục đích là để dữ liệu có tín hiệu cho lọc cộng tác (người giống nhau thích sách giống nhau, vượt ra ngoài thể loại), nếu không SVD chỉ học lại thông tin thể loại mà TF-IDF đã biết.
+
+| Giả định | Giá trị |
+|---|---|
+| **Độ phổ biến không đều:** mỗi sách có trọng số cố định theo seed, lệch kiểu Zipf: xáo trộn sách để có hạng `r`, trọng số `1 / r^s` | `s = 1,0` (`ZIPF_EXPONENT`) |
+| **Nhóm sở thích ẩn:** số nhóm; mỗi khách giả thuộc ngẫu nhiên 1 nhóm (nhóm không lưu vào DB) | 7 (`TASTE_GROUP_COUNT`) |
+| Tập sách của mỗi nhóm: chọn **đều** (không theo độ phổ biến, để các nhóm không trùng nhau ở sách bán chạy), trải trên nhiều thể loại | 15–20 sách, ≥ 4 thể loại, mỗi sách thuộc tối đa 2 nhóm |
+| Khi ít sách: kích thước tập mỗi nhóm = `min(15–20, floor(2 × số sách / 7 × 0,7))`; số thể loại tối thiểu = `min(4, số thể loại có sách)` | 161 sách → giới hạn 32, vẫn 15–20 |
+| Tỷ lệ sách mỗi người lấy **đều** từ tập sách của nhóm | 30% (`TASTE_GROUP_SHARE`) |
+| Phần còn lại chọn **theo trọng số phổ biến**, không lặp: thể loại yêu thích / thể loại khác (thể loại yêu thích thiếu sách thì bù bằng sách khác) | 80% / 20% |
+| Số sao: sách thuộc tập của nhóm / thuộc thể loại yêu thích (ngoài tập nhóm) / sách khác | 4–5 / 3–5 / 2–4 |
+| Bình luận đánh giá: mẫu câu theo số sao; tỷ lệ để trống | 30% |
 
 Script `python manage.py clear_simulated_data`:
 
-- Xóa theo `users.is_simulated = TRUE`, theo thứ tự: `user_interactions`, `reviews`, `order_items`, `orders`, `cart_items`, `wishlists`, `user_preferred_categories`, `search_logs`, rồi đến `users`.
-- Sau khi xóa, **tính lại** `sold_count`, `avg_rating`, `rating_count` của mọi sách.
+- Xóa theo `users.is_simulated = TRUE` (kể cả hành vi người dùng giả tạo khi đăng nhập thử trên website), theo thứ tự: `user_interactions`, `reviews`, `order_items`, `orders`, `cart_items`, `wishlists`, `user_preferred_categories`, `search_logs`, rồi đến `users`.
+- Đơn của người dùng giả ở trạng thái `pending`, `confirmed`, `shipping` (chỉ có khi đăng nhập tài khoản giả và đặt hàng thật, đã trừ kho) được **hoàn tồn kho** trước khi xóa.
+- Sau khi xóa, **tính lại** `sold_count`, `avg_rating`, `rating_count` của mọi sách; xóa bộ nhớ đệm `rec:user:{id}:home` của người dùng giả.
 - Không ảnh hưởng dữ liệu của người dùng thật.
 
 ## 11. Đánh giá thuật toán

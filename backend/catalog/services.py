@@ -4,13 +4,14 @@ import csv
 import shutil
 import uuid
 from dataclasses import dataclass, field
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 from django.conf import settings
 from django.contrib.postgres.lookups import Unaccent
 from django.core.files.storage import default_storage
 from django.db import DatabaseError, IntegrityError, connection, transaction
-from django.db.models import Count, Exists, OuterRef, Prefetch, ProtectedError, Q
+from django.db.models import Count, Exists, OuterRef, Prefetch, ProtectedError, Q, Sum
 from django.db.models.functions import Lower
 from django.shortcuts import get_object_or_404
 from PIL import Image, UnidentifiedImageError
@@ -20,6 +21,7 @@ from config.exceptions import ApiError
 from orders.models import Order, OrderItem
 from recommendations.services import notify_books_content_changed_on_commit
 from reviews.models import Review
+from reviews.services import RATING_PRECISION
 from shopping.models import Wishlist
 
 from .models import Author, Book, BookAuthor, BookCategory, Category, Publisher
@@ -726,3 +728,48 @@ def delete_taxonomy(model, pk: int) -> None:
     except (ProtectedError, IntegrityError) as exc:
         # Sách vừa được gắn vào đồng thời
         raise ApiError("IN_USE", details={"book_count": obj.books.count()}) from exc
+
+
+# ===== Tính lại trường tính sẵn (B13) =====
+
+
+@transaction.atomic
+def recalculate_all_book_stats() -> int:
+    """Tính lại `sold_count`, `avg_rating`, `rating_count` của **mọi** sách từ dữ liệu trong DB.
+
+    Dùng sau khi tạo hoặc xóa dữ liệu mô phỏng (02-database.md mục 3.2, 04-goi-y.md mục 10):
+    - `sold_count` = tổng `quantity` của các dòng đơn thuộc đơn `completed`.
+    - `avg_rating`, `rating_count` chỉ tính đánh giá `is_visible = TRUE`; làm tròn như
+      `reviews/services.py::recalculate_book_rating`.
+    Khóa mọi sách theo id tăng dần (cùng thứ tự khóa với đặt hàng, đánh giá) để không ghi đè
+    kết quả của thao tác đang chạy song song. Ghi bằng bulk_update chỉ ba trường, không chạm
+    `updated_at` (cột báo nội dung sách thay đổi cho TF-IDF). Trả về số sách đã cập nhật.
+    """
+    books = list(
+        Book.objects.select_for_update()
+        .order_by("id")
+        .only("id", "sold_count", "avg_rating", "rating_count")
+    )
+    sold = dict(
+        OrderItem.objects.filter(order__status=Order.Status.COMPLETED)
+        .values("book_id")
+        .annotate(total=Sum("quantity"))
+        .values_list("book_id", "total")
+    )
+    ratings = {
+        row["book_id"]: (row["total"], row["count"])
+        for row in Review.objects.filter(is_visible=True)
+        .values("book_id")
+        .annotate(total=Sum("rating"), count=Count("id"))
+    }
+    for book in books:
+        book.sold_count = sold.get(book.id, 0)
+        total, count = ratings.get(book.id, (0, 0))
+        book.rating_count = count
+        book.avg_rating = (
+            (Decimal(total) / count).quantize(RATING_PRECISION, rounding=ROUND_HALF_UP)
+            if count
+            else Decimal("0.0")
+        )
+    Book.objects.bulk_update(books, ["sold_count", "avg_rating", "rating_count"], batch_size=500)
+    return len(books)

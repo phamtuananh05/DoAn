@@ -1,5 +1,11 @@
 # Dữ liệu sách `data/books.csv`
 
+## Chốt dữ liệu
+
+**Dữ liệu sách chốt ngày 14/12/2026, trước B13.** Danh sách sách, tác giả, thể loại không thay đổi nữa: dữ liệu mô phỏng (B13) chọn sách theo thứ tự id và thể loại, nên giữ cố định bộ sách thì cùng seed sẽ tạo lại đúng bộ dữ liệu, kết quả đánh giá thuật toán (B21) tái lập được.
+
+Trạng thái xác minh nhà xuất bản khi chốt: **54 sách đã xác minh (người dùng tự tra)** trên Fahasa/Tiki (các bảng ở mục "Sửa nhà xuất bản theo kết quả tra cứu", "Hoàn tất nhà xuất bản", "Xác minh 13 sách còn lại"); **107 sách chưa xác minh**, liệt kê ở mục "Sách chưa được người dùng xác minh NXB" cuối file.
+
 ## Cách tạo
 
 - File tạo bằng Claude, theo đúng định dạng ở B03 (`docs/05-ke-hoach.md`): UTF-8, có dòng tiêu đề, phân cách bằng dấu phẩy, nhiều tác giả hoặc thể loại ngăn cách bằng `;`.
@@ -65,6 +71,8 @@ Tên sách và tác giả của các mục còn lại tôi khá chắc chắn. P
 **a) Tên công ty sách thay vì NXB:** đã xử lý hết (xem mục "Hoàn tất nhà xuất bản" bên dưới).
 
 **b) NXB chưa xác minh:** đã xử lý hết (xem mục "Xác minh 13 sách còn lại" bên dưới).
+
+**c) Các sách còn lại:** NXB do Claude chọn, người dùng chưa tra; xem mục "Sách chưa được người dùng xác minh NXB" cuối file.
 
 ### 2. Nhà xuất bản: các sách kinh điển có nhiều ấn bản
 
@@ -160,12 +168,40 @@ Chuẩn hóa viết hoa: `NXB Tổng hợp TP.HCM` → `NXB Tổng Hợp TP.HCM`
 
 Người dùng đã tự tra trên Fahasa/Tiki cả 13 sách trong mục "NXB chưa xác minh":
 
-- **Đổi NXB (2 sách):**
+| Sách | NXB trước | NXB sau | Trạng thái |
+|---|---|---|---|
+| Bến Không Chồng | NXB Hội Nhà Văn | NXB Trẻ | đã xác minh (người dùng tự tra) |
+| Veronika Quyết Chết | NXB Hội Nhà Văn | NXB Phụ Nữ | đã xác minh (người dùng tự tra) |
+| Quốc Gia Khởi Nghiệp | NXB Thế Giới | giữ nguyên | đã xác minh (người dùng tự tra) |
+| Tâm Lý Học Về Tiền | NXB Dân Trí | giữ nguyên | đã xác minh (người dùng tự tra) |
+| Nhà Đầu Tư Thông Minh | NXB Thế Giới | giữ nguyên | đã xác minh (người dùng tự tra) |
+| 7 Thói Quen Hiệu Quả | NXB Tổng Hợp TP.HCM | giữ nguyên | đã xác minh (người dùng tự tra) |
+| Nghĩ Giàu Và Làm Giàu | NXB Tổng Hợp TP.HCM | giữ nguyên | đã xác minh (người dùng tự tra) |
+| Người Giàu Có Nhất Thành Babylon | NXB Tổng Hợp TP.HCM | giữ nguyên | đã xác minh (người dùng tự tra) |
+| Bí Mật Tư Duy Triệu Phú | NXB Tổng Hợp TP.HCM | giữ nguyên | đã xác minh (người dùng tự tra) |
+| Homo Deus: Lược Sử Tương Lai | NXB Thế Giới | giữ nguyên | đã xác minh (người dùng tự tra) |
+| 21 Bài Học Cho Thế Kỷ 21 | NXB Thế Giới | giữ nguyên | đã xác minh (người dùng tự tra) |
+| Súng, Vi Trùng Và Thép | NXB Thế Giới | giữ nguyên | đã xác minh (người dùng tự tra) |
+| Bên Bờ Sông Piedra Tôi Ngồi Khóc | NXB Hội Nhà Văn | giữ nguyên | đã xác minh (người dùng tự tra) |
 
-  | Sách | Trước | Sau |
-  |---|---|---|
-  | Bến Không Chồng | NXB Hội Nhà Văn | NXB Trẻ |
-  | Veronika Quyết Chết | NXB Hội Nhà Văn | NXB Phụ Nữ |
-
-- **Giữ nguyên, NXB đúng (11 sách):** Quốc Gia Khởi Nghiệp (NXB Thế Giới); Tâm Lý Học Về Tiền (NXB Dân Trí); Nhà Đầu Tư Thông Minh (NXB Thế Giới); 7 Thói Quen Hiệu Quả, Nghĩ Giàu Và Làm Giàu, Người Giàu Có Nhất Thành Babylon, Bí Mật Tư Duy Triệu Phú (NXB Tổng Hợp TP.HCM); Homo Deus: Lược Sử Tương Lai, 21 Bài Học Cho Thế Kỷ 21, Súng, Vi Trùng Và Thép (NXB Thế Giới); Bên Bờ Sông Piedra Tôi Ngồi Khóc (NXB Hội Nhà Văn).
 - Nhập lại `import_books data/books.csv`: 0 sách mới, 161 cập nhật, 0 lỗi, 0 cảnh báo. Không có NXB nào còn 0 sách.
+
+## Sách chưa được người dùng xác minh NXB
+
+Lập khi chốt dữ liệu (14/12/2026) bằng cách so `data/books.csv` với các sách đã có trong ba bảng người dùng tự tra ở trên. **107 sách**; NXB là giá trị Claude chọn. Phần lớn là sách văn học kinh điển có nhiều ấn bản (mục 2 của "DANH SÁCH CẦN NGƯỜI DÙNG KIỂM TRA LẠI"), nên NXB ghi là **một ấn bản đại diện**. Riêng *Biểu Tượng Thất Truyền*, *Cô Gái Có Hình Xăm Rồng*, *Chiến Lược Đại Dương Xanh* đã được Claude đối chiếu bằng tìm kiếm web (mục "Xác minh bằng tìm kiếm web"), người dùng chưa tra.
+
+| NXB | Số sách | Sách |
+|---|---|---|
+| NXB Trẻ | 42 | Tôi Thấy Hoa Vàng Trên Cỏ Xanh; Mắt Biếc; Cho Tôi Xin Một Vé Đi Tuổi Thơ; Lược Sử Thời Gian; Nhà Lãnh Đạo Không Chức Danh; Cha Giàu Cha Nghèo; Trên Đường Băng; Nỗi Buồn Chiến Tranh; Cánh Đồng Bất Tận; Cô Gái Đến Từ Hôm Qua; Ngồi Khóc Trên Cây; Hạ Đỏ; Còn Chút Gì Để Nhớ; Bảy Bước Tới Mùa Hè; Cây Chuối Non Đi Giày Xanh; Ngày Xưa Có Một Chuyện Tình; Đảo Mộng Mơ; Trại Hoa Vàng; Bàn Có Năm Chỗ Ngồi; Phòng Trọ Ba Người; Lá Nằm Trong Lá; Có Hai Con Mèo Ngồi Bên Cửa Sổ; Tôi Là Bêtô; Làm Bạn Với Bầu Trời; Chúc Một Ngày Tốt Lành; Harry Potter Và Hòn Đá Phù Thủy; Harry Potter Và Phòng Chứa Bí Mật; Harry Potter Và Tên Tù Nhân Ngục Azkaban; Suối Nguồn; Án Mạng Trên Chuyến Tàu Tốc Hành Phương Đông; Và Rồi Chẳng Còn Ai; Vụ Ám Sát Ông Roger Ackroyd; Án Mạng Trên Sông Nile; Đời Ngắn Đừng Ngủ Dài; Ba Người Thầy Vĩ Đại; Cà Phê Cùng Tony; Từ Tốt Đến Vĩ Đại; Không Đến Một; Thế Giới Phẳng; Tại Sao Các Quốc Gia Thất Bại; Vũ Trụ Trong Vỏ Hạt Dẻ; Bản Thiết Kế Vĩ Đại |
+| NXB Văn Học | 35 | Số Đỏ; Việt Nam Sử Lược; Ông Già Và Biển Cả; Tắt Đèn; Lều Chõng; Việc Làng; Chí Phèo; Sống Mòn; Giông Tố; Vỡ Đê; Đoạn Tuyệt; Gánh Hàng Hoa; Hồn Bướm Mơ Tiên; Bỉ Vỏ; Truyện Kiều; Vang Bóng Một Thời; Thương Nhớ Mười Hai; Gió Đầu Mùa; Hà Nội Băm Sáu Phố Phường; Hoàng Lê Nhất Thống Chí; Không Gia Đình; Cuốn Theo Chiều Gió; Những Người Khốn Khổ; Nhà Thờ Đức Bà Paris; Chiến Tranh Và Hòa Bình; Anna Karenina; Tội Ác Và Hình Phạt; Kiêu Hãnh Và Định Kiến; Đồi Gió Hú; Thép Đã Tôi Thế Đấy; Bố Già; Chuông Nguyện Hồn Ai; Giã Từ Vũ Khí; Con Chó Của Dòng Họ Baskerville; Việt Nam Phong Tục |
+| NXB Kim Đồng | 8 | Dế Mèn Phiêu Lưu Ký; Những Ngày Thơ Ấu; Đất Rừng Phương Nam; Tuổi Thơ Dữ Dội; Quê Nội; Những Cuộc Phiêu Lưu Của Tom Sawyer; Alice Ở Xứ Sở Thần Tiên; Những Tấm Lòng Cao Cả |
+| NXB Tổng Hợp TP.HCM | 7 | Đắc Nhân Tâm; Quẳng Gánh Lo Đi Và Vui Sống; Đời Thay Đổi Khi Chúng Ta Thay Đổi; Muôn Kiếp Nhân Sinh; Hiểu Về Trái Tim; Hành Trình Về Phương Đông; Đi Tìm Lẽ Sống |
+| NXB Hội Nhà Văn | 5 | Nhà Giả Kim; Hoàng Tử Bé; Nhật Ký Đặng Thùy Trâm; Nhật Ký Anne Frank; Biểu Tượng Thất Truyền |
+| NXB Tri Thức | 5 | Sapiens: Lược Sử Loài Người; Tâm Lý Học Đám Đông; Gen Vị Kỷ; Nguồn Gốc Các Loài; Thế Giới Như Tôi Thấy |
+| NXB Khoa Học Xã Hội | 1 | Đại Việt Sử Ký Toàn Thư |
+| NXB Lao Động - Xã Hội | 1 | Chiến Lược Đại Dương Xanh |
+| NXB Phụ Nữ | 1 | Cô Gái Có Hình Xăm Rồng |
+| NXB Thanh Niên | 1 | Mãi Mãi Tuổi Hai Mươi |
+| NXB Thế Giới | 1 | Tư Duy Nhanh Và Chậm |
+
+Dữ liệu đã chốt nên danh sách này chỉ để ghi nhận độ tin cậy của cột `publisher`; nếu sau này sửa NXB thì chỉ sửa `publisher` (không đổi sách, tác giả, thể loại), không ảnh hưởng dữ liệu mô phỏng.

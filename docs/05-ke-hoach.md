@@ -196,7 +196,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
 
 ### Giai đoạn 3. Gợi ý
 
-- [ ] **B13. Dữ liệu mô phỏng**
+- [x] **B13. Dữ liệu mô phỏng**
   - Lệnh `generate_simulated_data` và `clear_simulated_data`.
   - *Tài liệu:* `04-goi-y.md` mục 10.
   - *Tiêu chí:* tạo đủ 300 khách hàng giả, đăng nhập được bằng `SIMULATED_USER_PASSWORD`; đơn `completed` và đánh giá thật nhất quán với `user_interactions` (đánh giá chỉ với sách đã mua); tồn kho không đổi; `sold_count`, `avg_rating`, `rating_count` được tính lại; xóa sạch được mà không ảnh hưởng dữ liệu thật.
