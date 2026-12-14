@@ -81,7 +81,7 @@ def content_queryset():
     return Book.objects.select_related("publisher").prefetch_related(
         Prefetch(
             "bookauthor_set",
-            queryset=BookAuthor.objects.select_related("author").order_by("id"),
+            queryset=BookAuthor.objects.select_related("author").order_by("position"),
         ),
         "categories",
     )

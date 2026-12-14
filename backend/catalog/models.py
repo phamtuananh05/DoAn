@@ -76,15 +76,22 @@ class Book(models.Model):
 
 
 class BookAuthor(models.Model):
-    """Bảng nối sách – tác giả; tác giả còn sách thì không xóa được (mục 6)."""
+    """Bảng nối sách – tác giả; tác giả còn sách thì không xóa được (mục 6).
+
+    `position` (0, 1, 2...) là thứ tự hiển thị tác giả của sách. Ghi qua
+    `catalog.services.set_book_authors`, không dùng `book.authors.set/add` (thiếu thứ tự).
+    """
 
     book = models.ForeignKey(Book, on_delete=models.CASCADE)
     author = models.ForeignKey(Author, on_delete=models.PROTECT)
+    position = models.PositiveSmallIntegerField()
 
     class Meta:
         db_table = "book_authors"
+        ordering = ["position"]
         constraints = [
             models.UniqueConstraint(fields=["book", "author"], name="uniq_book_author"),
+            models.UniqueConstraint(fields=["book", "position"], name="uniq_book_author_position"),
         ]
 
     def __str__(self):

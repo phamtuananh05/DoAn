@@ -52,7 +52,20 @@ def test_book_slug_unique():
 def test_book_author_unique():
     link = BookAuthorFactory()
     with pytest.raises(IntegrityError):
-        BookAuthor.objects.create(book=link.book, author=link.author)
+        BookAuthor.objects.create(book=link.book, author=link.author, position=1)
+
+
+def test_book_author_position_unique():
+    link = BookAuthorFactory()
+    with pytest.raises(IntegrityError):
+        BookAuthor.objects.create(book=link.book, author=AuthorFactory(), position=link.position)
+
+
+def test_book_author_factory_appends_position():
+    book = BookFactory()
+    first = BookAuthorFactory(book=book)
+    second = BookAuthorFactory(book=book)
+    assert (first.position, second.position) == (0, 1)
 
 
 def test_book_category_unique():
@@ -94,7 +107,7 @@ def test_book_authors_and_categories():
     authors = AuthorFactory.create_batch(2)
     category = CategoryFactory()
     book = BookFactory(authors=authors, categories=[category])
-    assert set(book.authors.all()) == set(authors)
+    assert [link.author for link in book.bookauthor_set.all()] == authors
     assert list(book.categories.all()) == [category]
     assert list(category.books.all()) == [book]
 

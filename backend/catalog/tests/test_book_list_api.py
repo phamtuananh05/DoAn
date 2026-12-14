@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from accounts.tests.helpers import error_code
 from catalog.factories import AuthorFactory, BookFactory, CategoryFactory, PublisherFactory
+from catalog.models import BookAuthor
 
 pytestmark = pytest.mark.django_db
 
@@ -265,9 +266,9 @@ def test_book_item_format(client):
         sold_count=120,
         cover_image="covers/dac-nhan-tam.jpg",
     )
-    # Thứ tự tác giả theo thứ tự gắn (như file CSV), không theo tên
-    book.authors.add(a2)
-    book.authors.add(a1)
+    # Thứ tự tác giả theo position (như file CSV), không theo tên hay thứ tự dòng bảng nối
+    BookAuthor.objects.create(book=book, author=a1, position=1)
+    BookAuthor.objects.create(book=book, author=a2, position=0)
 
     item = client.get(URL).json()["results"][0]
 

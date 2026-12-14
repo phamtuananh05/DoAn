@@ -14,6 +14,7 @@ from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.db.models import Count, Exists, OuterRef, Prefetch, ProtectedError, Q, Sum
 from django.db.models.functions import Lower
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from PIL import Image, UnidentifiedImageError
 from rest_framework.exceptions import NotFound
 
@@ -188,7 +189,7 @@ def _save_book(data, cover_path):
     book.cover_image = cover_path
     book.save()
 
-    book.authors.set([_get_author(name) for name in data.authors])
+    set_book_authors(book, [_get_author(name).id for name in data.authors])
     book.categories.set([_get_category(name) for name in data.categories])
     return created
 
@@ -201,7 +202,24 @@ def import_books_from_csv(path, covers_dir=None):
     path = Path(path)
     covers_dir = Path(covers_dir) if covers_dir else path.parent / "covers"
     result = ImportResult()
+    for line, row in _iter_csv_rows(path):
+        _import_row(row, line, covers_dir, result)
+    return result
 
+
+@dataclass
+class AuthorOrderSyncResult:
+    rows: int = 0
+    matched: int = 0
+    unchanged: int = 0
+    # Id sách đã (hoặc, khi dry_run, sẽ) được sắp lại thứ tự tác giả
+    changed_ids: list[int] = field(default_factory=list)
+    skipped: list[str] = field(default_factory=list)
+
+
+def _iter_csv_rows(path):
+    """Đọc CSV sách, trả về (số dòng bắt đầu của bản ghi, dict dòng); lỗi định dạng file thì báo."""
+    path = Path(path)
     try:
         # utf-8-sig: chấp nhận cả file có BOM do Excel lưu
         handle = path.open(encoding="utf-8-sig", newline="")
@@ -225,10 +243,55 @@ def import_books_from_csv(path, covers_dir=None):
                 # Số dòng bắt đầu của bản ghi (mô tả có thể xuống dòng trong dấu ngoặc kép)
                 line = previous_line + 1
                 previous_line = reader.line_num
-                _import_row(row, line, covers_dir, result)
+                yield line, row
         except UnicodeDecodeError as exc:
             raise ImportFormatError("File không phải UTF-8.") from exc
 
+
+@transaction.atomic
+def sync_author_order_from_csv(path, dry_run: bool = False) -> AuthorOrderSyncResult:
+    """Sắp lại thứ tự tác giả của sách đã có theo file CSV; không đổi dữ liệu nào khác.
+
+    Sách được nhận diện theo tên sách và **tập** tên tác giả (không dựa vào tác giả đầu tiên vì
+    chính thứ tự có thể đang sai). Không tìm thấy, tìm thấy nhiều sách hoặc tập tác giả khác
+    (quản trị viên đã sửa) thì bỏ qua. Sách không có trong CSV giữ nguyên.
+    """
+    result = AuthorOrderSyncResult()
+    for line, row in _iter_csv_rows(path):
+        result.rows += 1
+        try:
+            data = _parse_row(row)
+        except RowError as exc:
+            result.skipped.append(f"Dòng {line}: {exc}")
+            continue
+
+        wanted_names = data.authors
+        matches = []
+        candidates = Book.objects.filter(title=data.title).prefetch_related(authors_prefetch())
+        for book in candidates.order_by("id"):
+            links = list(book.bookauthor_set.all())
+            if sorted(link.author.name for link in links) == sorted(wanted_names):
+                matches.append((book, links))
+        if len(matches) != 1:
+            reason = "không tìm thấy sách" if not matches else "nhiều sách trùng"
+            result.skipped.append(f"Dòng {line}: {reason} '{data.title}'")
+            continue
+
+        result.matched += 1
+        book, links = matches[0]
+        if [link.author.name for link in links] == wanted_names:
+            result.unchanged += 1
+            continue
+
+        result.changed_ids.append(book.id)
+        if not dry_run:
+            id_by_name = {link.author.name: link.author_id for link in links}
+            set_book_authors(book, [id_by_name[name] for name in wanted_names])
+
+    if result.changed_ids and not dry_run:
+        # Đổi thứ tự tác giả là đổi nội dung (như API quản trị): cập nhật updated_at, báo TF-IDF
+        Book.objects.filter(id__in=result.changed_ids).update(updated_at=timezone.now())
+        notify_books_content_changed_on_commit(result.changed_ids)
     return result
 
 
@@ -273,18 +336,18 @@ BOOK_ORDERINGS = ("-created_at", "price", "-price", "-sold_count", "-avg_rating"
 
 
 def authors_prefetch(prefix: str = "") -> Prefetch:
-    """Prefetch tác giả của sách (giữ thứ tự nhập) cho BookListSerializer.
+    """Prefetch tác giả của sách (theo `position`) cho BookListSerializer.
 
     prefix dùng khi đi từ bảng khác tới sách, ví dụ "book__" cho giỏ hàng, yêu thích.
     """
     return Prefetch(
         f"{prefix}bookauthor_set",
-        queryset=BookAuthor.objects.select_related("author").order_by("id"),
+        queryset=BookAuthor.objects.select_related("author").order_by("position"),
     )
 
 
 def book_list_queryset():
-    """Sách đang hiển thị, kèm tác giả (theo thứ tự nhập) để tránh truy vấn N+1."""
+    """Sách đang hiển thị, kèm tác giả (theo `position`) để tránh truy vấn N+1."""
     return Book.objects.filter(is_active=True).prefetch_related(authors_prefetch())
 
 
@@ -454,15 +517,23 @@ def get_admin_book(book_id: int) -> Book:
     return book
 
 
-def _set_book_authors(book: Book, author_ids: list[int]) -> bool:
-    """Ghi tác giả theo đúng thứ tự gửi lên (thứ tự = id dòng bảng nối). Trả True nếu đổi."""
+def set_book_authors(book: Book, author_ids: list[int]) -> bool:
+    """Ghi tác giả theo đúng thứ tự `author_ids` (position = 0, 1, 2...). Trả True nếu đổi.
+
+    Đổi thứ tự thì xóa hết rồi chèn lại, để không vướng UNIQUE (book, position) khi hoán đổi.
+    Gọi trong transaction của nơi dùng.
+    """
     current = list(
-        BookAuthor.objects.filter(book=book).order_by("id").values_list("author_id", flat=True)
+        BookAuthor.objects.filter(book=book)
+        .order_by("position")
+        .values_list("author_id", flat=True)
     )
-    if current == author_ids:
+    if current == list(author_ids):
         return False
     BookAuthor.objects.filter(book=book).delete()
-    BookAuthor.objects.bulk_create(BookAuthor(book=book, author_id=pk) for pk in author_ids)
+    BookAuthor.objects.bulk_create(
+        BookAuthor(book=book, author_id=pk, position=index) for index, pk in enumerate(author_ids)
+    )
     return True
 
 
@@ -491,7 +562,7 @@ def create_book(data: dict) -> Book:
         try:
             with transaction.atomic():
                 book = Book.objects.create(slug=slug, **fields)
-                _set_book_authors(book, data["author_ids"])
+                set_book_authors(book, data["author_ids"])
                 _set_book_categories(book, data["category_ids"])
             break
         except IntegrityError as exc:
@@ -528,7 +599,7 @@ def update_book(book_id: int, data: dict) -> Book:
 
     try:
         with transaction.atomic():
-            if "author_ids" in data and _set_book_authors(book, data["author_ids"]):
+            if "author_ids" in data and set_book_authors(book, data["author_ids"]):
                 content_changed = True
             if "category_ids" in data and _set_book_categories(book, data["category_ids"]):
                 content_changed = True

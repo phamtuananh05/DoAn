@@ -123,8 +123,13 @@ Ràng buộc: UNIQUE (`user_id`, `category_id`).
 | id | BIGSERIAL | PK |
 | book_id | BIGINT | FK → books, NOT NULL |
 | author_id | BIGINT | FK → authors, NOT NULL |
+| position | SMALLINT | NOT NULL, ≥ 0. Thứ tự hiển thị tác giả của sách: 0, 1, 2... |
 
-Ràng buộc: UNIQUE (`book_id`, `author_id`). Khai báo bằng model trung gian (`ManyToManyField(through=...)`) để đặt được `on_delete` ở mục 6 (bảng nối mặc định của Django luôn dùng `CASCADE`).
+Ràng buộc: UNIQUE (`book_id`, `author_id`), UNIQUE (`book_id`, `position`).
+
+Thứ tự tác giả (danh sách, chi tiết, giỏ hàng, yêu thích, gợi ý, văn bản TF-IDF) luôn đọc theo `position` tăng dần, không theo `id` dòng hay tên. Ghi qua một hàm duy nhất `catalog/services.py::set_book_authors(book, author_ids)`: `position` = vị trí trong `author_ids`; thứ tự đổi thì xóa các dòng của sách rồi chèn lại (tránh vướng UNIQUE khi hoán đổi). Không dùng `book.authors.set/add` (không ghi được `position`). `import_books` ghi theo thứ tự cột `authors` trong CSV; API quản trị theo thứ tự `author_ids`. Dữ liệu có trước khi thêm cột được đánh `position` theo `author_id` tăng dần (migration `0003`), sau đó lệnh `sync_author_order data/books.csv` sắp lại theo CSV.
+
+Khai báo bằng model trung gian (`ManyToManyField(through=...)`) để đặt được `on_delete` ở mục 6 (bảng nối mặc định của Django luôn dùng `CASCADE`).
 
 **`book_categories`**: một sách có thể thuộc nhiều thể loại
 

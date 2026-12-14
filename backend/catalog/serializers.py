@@ -105,7 +105,7 @@ class BookQuerySerializer(serializers.Serializer):
 
 
 def _authors_of(book):
-    # Đọc từ bookauthor_set đã prefetch (giữ thứ tự nhập), không sinh thêm truy vấn
+    # Đọc từ bookauthor_set đã prefetch (theo position), không sinh thêm truy vấn
     return [{"id": link.author.id, "name": link.author.name} for link in book.bookauthor_set.all()]
 
 

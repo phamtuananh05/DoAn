@@ -5,7 +5,7 @@ import csv
 import pytest
 from django.core.management import CommandError, call_command
 
-from catalog.models import Author, Book, Category, Publisher
+from catalog.models import Author, Book, BookAuthor, Category, Publisher
 from catalog.services import import_books_from_csv
 
 pytestmark = pytest.mark.django_db
@@ -101,7 +101,34 @@ def test_import_multiple_authors(write_csv, media_root):
     path = write_csv([make_row(title="Sách chung", authors="Tác giả A; Tác giả B ;")])
     import_books_from_csv(path)
     book = Book.objects.get()
-    assert {a.name for a in book.authors.all()} == {"Tác giả A", "Tác giả B"}
+    assert author_names(book) == ["Tác giả A", "Tác giả B"]
+
+
+def author_names(book):
+    return [link.author.name for link in BookAuthor.objects.filter(book=book).order_by("position")]
+
+
+def test_import_keeps_csv_author_order(write_csv, media_root):
+    # Tác giả đã có sẵn với id ngược thứ tự CSV; thứ tự lưu theo CSV, không theo tên hay id
+    Author.objects.create(name="Bùi Văn A")
+    Author.objects.create(name="Trần Thị Z")
+    path = write_csv([make_row(title="Sách chung", authors="Trần Thị Z;Bùi Văn A")])
+    import_books_from_csv(path)
+
+    book = Book.objects.get()
+    assert author_names(book) == ["Trần Thị Z", "Bùi Văn A"]
+    assert list(
+        BookAuthor.objects.filter(book=book).order_by("position").values_list("position", flat=True)
+    ) == [0, 1]
+
+
+def test_reimport_changes_author_order(write_csv, media_root):
+    import_books_from_csv(write_csv([make_row(title="Sách chung", authors="Tác giả A;Tác giả B")]))
+    result = import_books_from_csv(
+        write_csv([make_row(title="Sách chung", authors="Tác giả B;Tác giả A")])
+    )
+    assert (result.created, result.updated) == (0, 1)
+    assert author_names(Book.objects.get()) == ["Tác giả B", "Tác giả A"]
 
 
 def test_reimport_updates_without_duplicates(write_csv, media_root):

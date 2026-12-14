@@ -14,6 +14,7 @@ from accounts.factories import AdminFactory, UserFactory, UserPreferredCategoryF
 from accounts.services import set_preferred_categories
 from catalog.factories import AuthorFactory, BookFactory, CategoryFactory, PublisherFactory
 from catalog.models import Book
+from catalog.services import set_book_authors
 from catalog.tests.conftest import auth_client
 from interactions.factories import UserInteractionFactory
 from interactions.models import UserInteraction
@@ -251,7 +252,7 @@ def test_at_most_three_books_per_author(library):
     novels, _ = library
     author = AuthorFactory(name="Tác giả chung")
     for book in novels[2:8]:
-        book.authors.set([author])
+        set_book_authors(book, [author.id])
     me = UserFactory()
     interact(me, novels[:2])
     train_tfidf()

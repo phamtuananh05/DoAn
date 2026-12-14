@@ -102,6 +102,7 @@ docker compose exec frontend npm install           # bắt buộc chạy sau "do
 # Lệnh Django (chạy trong container)
 docker compose exec backend python manage.py migrate
 docker compose exec backend python manage.py import_books data/books.csv
+docker compose exec backend python manage.py sync_author_order data/books.csv   # chỉ sắp lại thứ tự tác giả theo CSV; --dry-run để xem trước
 docker compose exec backend python manage.py create_admin
 docker compose exec backend python manage.py generate_simulated_data   # --users 300 --seed 42 (mặc định); chạy clear trước nếu đã có
 docker compose exec backend python manage.py clear_simulated_data

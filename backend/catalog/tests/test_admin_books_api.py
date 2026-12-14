@@ -57,7 +57,9 @@ def code_of(response):
 
 def author_ids_of(book):
     return list(
-        BookAuthor.objects.filter(book=book).order_by("id").values_list("author_id", flat=True)
+        BookAuthor.objects.filter(book=book)
+        .order_by("position")
+        .values_list("author_id", flat=True)
     )
 
 
@@ -373,8 +375,8 @@ def test_patch_author_order_is_content_change(
 ):
     first, second = refs["authors"]
     book = make_book(refs, authors=[])
-    BookAuthor.objects.create(book=book, author=first)
-    BookAuthor.objects.create(book=book, author=second)
+    BookAuthor.objects.create(book=book, author=first, position=0)
+    BookAuthor.objects.create(book=book, author=second, position=1)
 
     body = {"author_ids": [second.id, first.id]}
     response = patch(admin_client, book, body, django_capture_on_commit_callbacks)
@@ -382,6 +384,60 @@ def test_patch_author_order_is_content_change(
     assert [a["id"] for a in response.json()["authors"]] == [second.id, first.id]
     assert author_ids_of(book) == [second.id, first.id]
     assert content_changes == [book.id]
+
+
+def positions_of(book):
+    return list(
+        BookAuthor.objects.filter(book=book).order_by("position").values_list("position", flat=True)
+    )
+
+
+def test_create_three_authors_keeps_order_not_name_or_id(
+    admin_client, refs, django_capture_on_commit_callbacks
+):
+    a, b = refs["authors"]
+    c = AuthorFactory(name="Ân Tác Giả")
+    body = book_body(refs, author_ids=[c.id, a.id, b.id])
+    with django_capture_on_commit_callbacks(execute=True):
+        response = admin_client.post(LIST_URL, body, format="json")
+
+    book = Book.objects.get(pk=response.json()["id"])
+    assert [x["id"] for x in response.json()["authors"]] == [c.id, a.id, b.id]
+    assert author_ids_of(book) == [c.id, a.id, b.id]
+    assert positions_of(book) == [0, 1, 2]
+    # Trang khách hàng cũng theo thứ tự đó
+    detail = admin_client.get(f"/api/books/{book.slug}").json()
+    assert [x["id"] for x in detail["authors"]] == [c.id, a.id, b.id]
+
+
+def test_patch_other_field_keeps_author_order(
+    admin_client, refs, content_changes, django_capture_on_commit_callbacks
+):
+    first, second = refs["authors"]
+    book = make_book(refs, authors=[second, first])
+    links_before = list(BookAuthor.objects.filter(book=book).values_list("id", flat=True))
+
+    response = patch(admin_client, book, {"price": 99000}, django_capture_on_commit_callbacks)
+
+    assert [a["id"] for a in response.json()["authors"]] == [second.id, first.id]
+    # Không ghi lại bảng nối khi không gửi author_ids
+    assert list(BookAuthor.objects.filter(book=book).values_list("id", flat=True)) == links_before
+    assert content_changes == []
+
+
+def test_patch_rotate_three_authors(admin_client, refs, django_capture_on_commit_callbacks):
+    a, b = refs["authors"]
+    c = AuthorFactory(name="Ân Tác Giả")
+    book = make_book(refs, authors=[a, b, c])
+
+    response = patch(
+        admin_client, book, {"author_ids": [c.id, a.id, b.id]}, django_capture_on_commit_callbacks
+    )
+
+    assert response.status_code == 200
+    assert [x["id"] for x in response.json()["authors"]] == [c.id, a.id, b.id]
+    assert author_ids_of(book) == [c.id, a.id, b.id]
+    assert positions_of(book) == [0, 1, 2]
 
 
 def test_patch_categories(admin_client, refs, content_changes, django_capture_on_commit_callbacks):

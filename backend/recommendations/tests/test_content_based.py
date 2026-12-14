@@ -337,7 +337,8 @@ def test_build_time_with_161_books(db):
         for i in range(161)
     )
     BookAuthor.objects.bulk_create(
-        BookAuthor(book=b, author=authors[i % len(authors)]) for i, b in enumerate(books)
+        BookAuthor(book=b, author=authors[i % len(authors)], position=0)
+        for i, b in enumerate(books)
     )
     BookCategory.objects.bulk_create(
         BookCategory(book=b, category=categories[i % len(categories)]) for i, b in enumerate(books)

@@ -70,6 +70,7 @@ erDiagram
         bigint id PK
         bigint book_id FK "UK (book_id, author_id)"
         bigint author_id FK
+        smallint position "UK (book_id, position)"
     }
 
     book_categories {

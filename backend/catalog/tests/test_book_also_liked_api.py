@@ -7,6 +7,7 @@ import pytest
 from django.core.cache import cache
 
 from catalog.factories import AuthorFactory, BookFactory, CategoryFactory, PublisherFactory
+from catalog.services import set_book_authors
 from catalog.tests.conftest import auth_client
 from interactions.factories import UserInteractionFactory
 from interactions.models import UserInteraction
@@ -128,7 +129,7 @@ def test_at_most_three_books_per_author(client, library):
     author = AuthorFactory(name="Tác giả sung sức")
     for book in cf_ranking(novels[0])[:5]:
         book_obj = next(b for b in novels + sciences if b.id == book)
-        book_obj.authors.set([author])
+        set_book_authors(book_obj, [author.id])
     ids = result_ids(client.get(url(novels[0])))
     by_author = [b for b in novels + sciences if b.id in ids and author in b.authors.all()]
     assert len(by_author) == 3

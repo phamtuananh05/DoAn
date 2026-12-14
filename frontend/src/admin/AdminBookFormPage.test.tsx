@@ -123,6 +123,34 @@ describe('sửa sách', () => {
     expect(updateAdminBook).toHaveBeenCalledWith(5, { stock: 20 })
   })
 
+  it('giữ thứ tự tác giả từ API (không theo tên, không theo id); sửa giá thì không gửi author_ids', async () => {
+    const user = userEvent.setup()
+    // Thứ tự API: id 8 "Zed" trước id 2 "An" (ngược cả tên lẫn id)
+    const book: AdminBookDetail = {
+      ...BOOK,
+      authors: [
+        { id: 8, name: 'Zed' },
+        { id: 2, name: 'An' },
+      ],
+    }
+    vi.mocked(getAdminBook).mockResolvedValue(book)
+    vi.mocked(updateAdminBook).mockResolvedValue({ ...book, price: 99000 })
+    await openEdit()
+
+    const chosen = screen.getByRole('list', { name: 'Tác giả đã chọn' })
+    const names = () => within(chosen).getAllByRole('listitem').map((li) => li.textContent?.replace(/\d\.|↑|↓/g, ''))
+    expect(names()).toEqual(['Zed', 'An'])
+
+    const price = screen.getByLabelText('Giá bán (VNĐ)')
+    await user.clear(price)
+    await user.type(price, '99000')
+    await user.click(screen.getByRole('button', { name: 'Lưu thay đổi' }))
+
+    expect(updateAdminBook).toHaveBeenCalledWith(5, { price: 99000 })
+    expect(await screen.findByText('Đã lưu sách')).toBeInTheDocument()
+    expect(names()).toEqual(['Zed', 'An'])
+  })
+
   it('author_ids theo thứ tự sau khi đổi ↑/↓; thể loại thêm vào category_ids', async () => {
     const user = userEvent.setup()
     vi.mocked(updateAdminBook).mockResolvedValue(BOOK)

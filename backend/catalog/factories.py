@@ -39,9 +39,12 @@ class BookFactory(factory.django.DjangoModelFactory):
 
     @factory.post_generation
     def authors(obj, create, extracted, **kwargs):
-        """BookFactory(authors=[a1, a2]) gắn tác giả cho sách."""
+        """BookFactory(authors=[a1, a2]) gắn tác giả cho sách, đúng thứ tự trong danh sách."""
         if create and extracted:
-            obj.authors.set(extracted)
+            BookAuthor.objects.bulk_create(
+                BookAuthor(book=obj, author=author, position=index)
+                for index, author in enumerate(extracted)
+            )
 
     @factory.post_generation
     def categories(obj, create, extracted, **kwargs):
@@ -56,6 +59,8 @@ class BookAuthorFactory(factory.django.DjangoModelFactory):
 
     book = factory.SubFactory(BookFactory)
     author = factory.SubFactory(AuthorFactory)
+    # Nối vào cuối danh sách tác giả hiện có của sách
+    position = factory.LazyAttribute(lambda o: BookAuthor.objects.filter(book=o.book).count())
 
 
 class BookCategoryFactory(factory.django.DjangoModelFactory):
