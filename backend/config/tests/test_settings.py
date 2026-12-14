@@ -40,9 +40,24 @@ def test_recommender_params():
         "purchase": 5,
     }
     assert rec["VIEW_REPEAT_THRESHOLD"] == 3
+    assert rec["CB_FIELD_WEIGHTS"] == {
+        "title": 2,
+        "authors": 3,
+        "categories": 3,
+        "publisher": 1,
+        "description": 1,
+    }
+    assert rec["TFIDF_PARAMS"] == {
+        "ngram_range": (1, 2),
+        "min_df": 1,
+        "max_df": 0.8,
+        "sublinear_tf": True,
+    }
     assert rec["CB_PROFILE_RECENT_BOOKS"] == 30
     assert rec["CB_PREFERRED_CATEGORY_WEIGHT"] == 3
+    assert rec["CB_PROFILE_MIN_RATING"] == 3
     assert rec["SIMILAR_BOOKS_STORED"] == 50
+    assert rec["SIMILAR_BOOKS_LIMIT"] == 8
     assert rec["SVD_PARAMS"] == {
         "n_factors": 50,
         "n_epochs": 20,

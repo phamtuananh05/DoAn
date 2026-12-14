@@ -427,7 +427,7 @@ Mọi API gợi ý trả về `source` cho biết phương pháp **thực tế**
 |---|---|---|---|---|
 | GET | `/api/recommendations/home?category_ids=` | 🌐 | *"Dành cho bạn"*. Khách hàng có ≥ 1 tương tác: Hybrid. Khách hàng 0 tương tác: Preference theo thể loại quan tâm đã lưu, không có thì Popularity. Khách vãng lai: Preference theo `category_ids` lấy từ trình duyệt; không có thì Popularity (`04-goi-y.md` mục 7) | UC06, UC16 |
 | GET | `/api/recommendations/popular?type=` | 🌐 | `type=bestseller` hoặc `top_rated` | UC06 |
-| GET | `/api/books/{slug}/similar` | 🌐 | *"Sách tương tự"* (CB) | UC06 |
+| GET | `/api/books/{slug}/similar` | 🌐 | *"Sách tương tự"* (CB), tối đa 8 sách. Loại sách đang xem, bị ẩn, hết hàng, sách khách hàng đã mua; tối đa 3 sách mỗi tác giả. Thiếu thì bổ sung sách bán chạy; chưa có mô hình TF-IDF hoặc CB không còn sách nào thì `source = "popularity"`. Sách bị ẩn hoặc không tồn tại: 404. Không ghi hành vi (`04-goi-y.md` mục 3.4) | UC06 |
 | GET | `/api/books/{slug}/also-liked` | 🌐 | *"Người đọc sách này cũng thích"* (CF, dự phòng CB) | UC06 |
 | GET | `/api/recommendations/cart?book_ids=` | 🌐 | *"Có thể bạn cần thêm"*. Khách hàng: lấy từ giỏ trên server, bỏ qua `book_ids`. Khách vãng lai: truyền `book_ids` từ giỏ trên trình duyệt | UC06, UC16 |
 

@@ -6,3 +6,4 @@ celery>=5.5,<5.6
 redis>=6,<7
 django-environ>=0.12,<0.13
 Pillow>=11,<12
+scikit-learn==1.10.0

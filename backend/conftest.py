@@ -17,6 +17,17 @@ def _locmem_cache(settings):
 
 
 @pytest.fixture(autouse=True)
+def _artifacts_dir(settings, tmp_path):
+    """Mô hình gợi ý trong test ghi vào thư mục tạm; bỏ mô hình đang giữ trong bộ nhớ tiến trình."""
+    from recommendations.content_based import clear_loaded_model
+
+    settings.ARTIFACTS_DIR = tmp_path / "artifacts"
+    clear_loaded_model()
+    yield settings.ARTIFACTS_DIR
+    clear_loaded_model()
+
+
+@pytest.fixture(autouse=True)
 def _disable_throttle(request, monkeypatch):
     """Tắt giới hạn tần suất mặc định; test đánh dấu @pytest.mark.throttle thì bật lại."""
     if request.node.get_closest_marker("throttle") is None:

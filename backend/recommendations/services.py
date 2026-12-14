@@ -11,6 +11,23 @@ def user_home_cache_key(user_id: int) -> str:
     return USER_HOME_CACHE_KEY.format(user_id=user_id)
 
 
+# Khóa bộ nhớ đệm danh sách "Sách tương tự" (CB) của một sách; xóa khi huấn luyện lại TF-IDF
+SIMILAR_CB_CACHE_KEY = "rec:book:{book_id}:similar_cb"
+
+
+def similar_cb_cache_key(book_id: int) -> str:
+    return SIMILAR_CB_CACHE_KEY.format(book_id=book_id)
+
+
+def invalidate_similar_cb_cache() -> None:
+    """Xóa bộ nhớ đệm sách tương tự (CB) của mọi sách, kể cả sách bị ẩn (mục 9.2)."""
+    from catalog.models import Book
+
+    keys = [similar_cb_cache_key(book_id) for book_id in Book.objects.values_list("id", flat=True)]
+    if keys:
+        cache.delete_many(keys)
+
+
 def invalidate_user_recommendations(user_id: int) -> None:
     """Xóa bộ nhớ đệm gợi ý của khách hàng khi có hành vi mới.
 

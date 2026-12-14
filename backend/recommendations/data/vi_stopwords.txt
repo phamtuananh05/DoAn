@@ -1,0 +1,156 @@
+# Từ dừng tiếng Việt cho TF-IDF (04-goi-y.md mục 3.2): chỉ loại ở mô tả sách.
+# Mỗi dòng một mục (một hoặc nhiều âm tiết), viết thường, có dấu. Dòng bắt đầu bằng # bị bỏ qua.
+# Chỉ gồm hư từ, đại từ, liên từ, phó từ, trợ từ; không đưa từ mang nội dung (sống, yêu, tâm...).
+# Hư từ, giới từ
+của
+và
+với
+cho
+là
+thì
+mà
+ở
+tại
+trong
+ngoài
+trên
+dưới
+về
+từ
+đến
+tới
+vào
+ra
+lên
+xuống
+qua
+theo
+bằng
+như
+để
+do
+bởi
+vì
+nên
+nếu
+khi
+lúc
+hoặc
+hoặc là
+nhưng
+còn
+cũng
+đều
+lại
+vẫn
+cứ
+đã
+đang
+sẽ
+vừa
+mới
+từng
+sắp
+rồi
+được
+bị
+phải
+có
+có thể
+không
+chẳng
+chưa
+chả
+đâu
+gì
+nào
+ai
+bao
+bao nhiêu
+mấy
+thế nào
+như thế nào
+tại sao
+vì sao
+# Lượng từ, chỉ định từ
+các
+những
+mọi
+mỗi
+một
+một số
+một cách
+cái
+chiếc
+này
+kia
+ấy
+đó
+đây
+nọ
+vậy
+như vậy
+như thế
+# Đại từ
+tôi
+ta
+chúng ta
+chúng tôi
+mình
+bạn
+họ
+nó
+người ta
+# Liên từ, phó từ
+tuy
+tuy nhiên
+mặc dù
+dù
+dù cho
+bởi vì
+vì vậy
+vì thế
+do đó
+cho nên
+thế nhưng
+nhưng mà
+và rồi
+ngoài ra
+bên cạnh đó
+đồng thời
+trong khi
+sau đó
+trước đó
+cũng như
+cùng với
+thậm chí
+chỉ
+rất
+lắm
+hơn
+nhất
+khá
+hết
+cả
+luôn
+thường
+càng
+đôi khi
+nhiều
+ít
+nữa
+thôi
+chứ
+à
+ạ
+nhé
+nhỉ
+ư
+hả
+vâng
+dạ
+# Cụm thường gặp trong mô tả sách
+cuốn sách
+quyển sách
+tác phẩm này
+cuốn sách này

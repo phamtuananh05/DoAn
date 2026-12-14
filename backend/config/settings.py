@@ -165,10 +165,24 @@ RECOMMENDER = {
     "VIEW_REPEAT_THRESHOLD": 3,
     # Không ghi thêm lượt xem cùng (người dùng, sách) trong khoảng này (chống đếm trùng)
     "VIEW_DEDUP_MINUTES": 30,
-    # Content-based
+    # Content-based (mục 3)
+    # Số lần lặp mỗi trường khi ghép văn bản sách (mục 3.1)
+    "CB_FIELD_WEIGHTS": {
+        "title": 2,
+        "authors": 3,
+        "categories": 3,
+        "publisher": 1,
+        "description": 1,
+    },
+    # Tham số TfidfVectorizer (mục 3.3); token_pattern, lowercase, norm cố định trong code
+    "TFIDF_PARAMS": {"ngram_range": (1, 2), "min_df": 1, "max_df": 0.8, "sublinear_tf": True},
+    # Hồ sơ CB: số sách gần nhất, trọng số thể loại quan tâm, bỏ sách đánh giá dưới ngưỡng
     "CB_PROFILE_RECENT_BOOKS": 30,
     "CB_PREFERRED_CATEGORY_WEIGHT": 3,
+    "CB_PROFILE_MIN_RATING": 3,
+    # Sách tương tự: số lưu sẵn mỗi sách / số hiển thị
     "SIMILAR_BOOKS_STORED": 50,
+    "SIMILAR_BOOKS_LIMIT": 8,
     # Collaborative (SVD)
     "SVD_PARAMS": {"n_factors": 50, "n_epochs": 20, "lr_all": 0.005, "reg_all": 0.02},
     "SVD_MIN_USERS": 50,

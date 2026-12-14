@@ -104,6 +104,7 @@ docker compose exec backend python manage.py import_books data/books.csv
 docker compose exec backend python manage.py create_admin
 docker compose exec backend python manage.py generate_simulated_data   # --users 300 --seed 42 (mặc định); chạy clear trước nếu đã có
 docker compose exec backend python manage.py clear_simulated_data
+docker compose exec backend python manage.py train_recommender --model tfidf   # huấn luyện ngay, ghi model_training_runs
 docker compose exec backend python manage.py evaluate_recommender
 docker compose exec backend python manage.py setup_demo
 

@@ -201,7 +201,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - *Tài liệu:* `04-goi-y.md` mục 10.
   - *Tiêu chí:* tạo đủ 300 khách hàng giả, đăng nhập được bằng `SIMULATED_USER_PASSWORD`; đơn `completed` và đánh giá thật nhất quán với `user_interactions` (đánh giá chỉ với sách đã mua); tồn kho không đổi; `sold_count`, `avg_rating`, `rating_count` được tính lại; xóa sạch được mà không ảnh hưởng dữ liệu thật.
 
-- [ ] **B14. Content-based Filtering (TF-IDF)**
+- [x] **B14. Content-based Filtering (TF-IDF)**
   - Tiền xử lý tiếng Việt, từ dừng, vector hóa, top 50 sách tương tự, hồ sơ người dùng; lưu vào `artifacts/`.
   - Bộ vector TF-IDF riêng cho tìm kiếm trên văn bản đã bỏ dấu (`04-goi-y.md` mục 8), huấn luyện cùng lúc.
   - API `GET /api/books/{slug}/similar`.

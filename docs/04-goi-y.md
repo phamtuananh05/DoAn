@@ -57,28 +57,53 @@ Mỗi sách được ghép thành một văn bản. Các trường quan trọng 
 văn bản = tên sách ×2 + tác giả ×3 + thể loại ×3 + nhà xuất bản ×1 + mô tả ×1
 ```
 
+- Số lần lặp lấy từ `CB_FIELD_WEIGHTS`. Tác giả và thể loại là tín hiệu "tương tự" mạnh nhất. Tên sách có ích nhưng dễ trùng từ chung. NXB yếu, vì một NXB in nhiều thể loại. Mô tả dài, nên không cần lặp.
+- Mỗi trường, và mỗi lần lặp của trường, là một **đoạn** riêng. N-gram chỉ tạo trong từng đoạn, không sinh bigram nối cuối tên sách với đầu tên tác giả.
+
 Chỉ đưa vào mô hình các sách có `is_active = TRUE`.
 
 ### 3.2. Tiền xử lý tiếng Việt
 
+- Chuẩn hóa Unicode **NFC**. Văn bản từ CSV, form hay ô tìm kiếm có thể ở dạng NFD (dấu tách rời); không chuẩn hóa thì cùng một chữ thành hai token khác nhau.
 - Chuyển chữ thường, bỏ dấu câu, ký tự đặc biệt, khoảng trắng thừa.
-- Loại bỏ từ dừng tiếng Việt (danh sách lưu trong `recommendations/data/vi_stopwords.txt`).
-- Tách từ theo **n-gram âm tiết (1, 2)**, không dùng thư viện tách từ. Ví dụ "nhân tâm" → `nhân`, `tâm`, `nhân tâm`.
+- **Giữ dấu thanh** ở bộ CB, vì bỏ dấu sẽ gộp các âm tiết khác nghĩa ("tâm"/"tầm"/"tấm"). Bộ tìm kiếm (mục 8) mới bỏ dấu.
+- Loại bỏ từ dừng tiếng Việt (danh sách lưu trong `recommendations/data/vi_stopwords.txt`):
+  - **Chỉ loại ở mô tả sách.** Tên sách, tác giả, thể loại, NXB giữ nguyên, để tên như "Không Đến Một" không bị mất chữ. Từ khóa tìm kiếm và tên thể loại quan tâm (hồ sơ, mục 3.5) cũng không bị loại.
+  - Loại **trước khi tạo n-gram**, khớp theo nguyên âm tiết, cụm nhiều âm tiết ("có thể", "tuy nhiên") xử lý trước. Vì vậy không dùng tham số `stop_words` của sklearn.
+  - Danh sách chỉ gồm hư từ, đại từ, liên từ, phó từ, trợ từ. Không đưa vào những âm tiết thường là một phần của từ có nghĩa, như "thế" (thế giới), "quá" (quá khứ), "sao" (ngôi sao).
+- Tách từ theo **n-gram âm tiết (1, 2)**, không dùng thư viện tách từ. Ví dụ "nhân tâm" → `nhân`, `tâm`, `nhân tâm`. Giữ cả âm tiết một ký tự ("y học", "ở"); mẫu mặc định của sklearn bỏ những token này.
 
 ### 3.3. Vector hóa
 
 ```python
 TfidfVectorizer(ngram_range=(1, 2), min_df=1, max_df=0.8, sublinear_tf=True)
+# Cố định trong code: analyzer tách n-gram theo đoạn (thay token_pattern), lowercase=False, norm="l2"
 ```
+
+| Tham số | Lý do |
+|---|---|
+| `ngram_range=(1, 2)` | Âm tiết đơn lẻ mơ hồ; bigram ghép lại thành từ ghép ("nhân tâm") |
+| `min_df=1` | Ít sách. Tên tác giả hay bigram đặc trưng có thể chỉ xuất hiện ở 1–2 sách nhưng rất quan trọng |
+| `max_df=0.8` | Bỏ term có ở trên 80% sách: lớp lọc từ dừng thứ hai, tự động theo dữ liệu |
+| `sublinear_tf=True` | tf = 1 + ln(số lần), để từ lặp nhiều trong mô tả không tăng điểm tuyến tính |
+| `norm="l2"` | Cosine chỉ còn là tích vô hướng |
+
+**Hệ số lặp thực tế:** với `sublinear_tf`, một term lặp k lần có tf = 1 + ln(k). Vì vậy lặp ×3 chỉ nặng hơn khoảng **2,1** lần và ×2 khoảng **1,7** lần so với xuất hiện một lần, không phải 3 và 2 lần. Cách làm được giữ nguyên; khi tinh chỉnh `CB_FIELD_WEIGHTS` cần tính theo hệ số này.
 
 ### 3.4. Sách tương tự (sách – sách)
 
 - Tính Cosine Similarity giữa tất cả các cặp sách.
-- Lưu sẵn **top 50 sách tương tự** cho mỗi sách.
+- Lưu sẵn **top 50 sách tương tự** cho mỗi sách (chỉ sách có điểm > 0). Cùng điểm thì xếp theo id tăng dần, để kết quả tất định.
+- Sách thêm hoặc hiện lại sau lần huấn luyện gần nhất chưa có trong mô hình. Khi cần, văn bản của sách được vector hóa bằng vectorizer đã huấn luyện và so với mọi sách trong mô hình, không chờ huấn luyện lại.
+- Danh sách *"Sách tương tự"* (mục 7) đọc top đã lưu (qua bộ nhớ đệm), rồi lọc khi đọc:
+  - loại sách đang xem, sách bị ẩn, sách hết hàng, sách khách hàng đã mua (BR15);
+  - tối đa 3 sách cùng tác giả, vì tác giả có trọng số cao nên danh sách dễ bị một tác giả chiếm hết.
+- Thiếu sách sau khi lọc thì xét tiếp mọi sách có điểm > 0, rồi bổ sung sách bán chạy. Nếu CB không còn sách nào thì `source = "popularity"`.
 
 ### 3.5. Hồ sơ sở thích người dùng
 
-- Hồ sơ = trung bình có trọng số của vector TF-IDF các sách người dùng đã tương tác. Trọng số là điểm ở mục 2.2. Chỉ lấy **30 sách khác nhau** có tương tác gần nhất (xếp theo thời gian tương tác mới nhất của từng sách).
+- Hồ sơ = trung bình có trọng số của vector TF-IDF các sách người dùng đã tương tác. Trọng số là điểm ở mục 2.2. Chỉ lấy **30 sách khác nhau** có tương tác gần nhất (xếp theo thời gian tương tác mới nhất của từng sách), trong số các sách có trong mô hình.
+- **Bỏ sách người dùng đã đánh giá dưới `CB_PROFILE_MIN_RATING` (3) sao**, tức sách bị chê (≤ 2 sao), để hồ sơ không bị kéo về phía chúng. Sách được lọc trước khi lấy 30 sách gần nhất.
 - Nếu người dùng có thể loại quan tâm, cộng thêm vector của tên các thể loại đó vào hồ sơ (vector tạo bằng chính `TfidfVectorizer` đã huấn luyện), mỗi thể loại với **trọng số 3**.
 - Điểm CB của một sách = Cosine(hồ sơ người dùng, vector sách).
 
@@ -181,7 +206,7 @@ Mọi danh sách đều loại bỏ sách đang xem, sách bị ẩn, hết hàn
 
 **Chuẩn hóa từ khóa:** chuyển chữ thường, bỏ khoảng trắng thừa. Khi so khớp, so sánh cả **bản không dấu**, để "dac nhan tam" vẫn tìm được "Đắc Nhân Tâm". Dùng extension `unaccent` của PostgreSQL.
 
-**Bộ vector TF-IDF riêng cho tìm kiếm:** ngoài bộ vector của CB (mục 3, giữ dấu), khi huấn luyện TF-IDF hệ thống tạo thêm một bộ vectorizer + ma trận riêng cho tìm kiếm, tính trên văn bản sách **đã bỏ dấu** (cùng cách ghép văn bản và tiền xử lý ở mục 3.1–3.3; danh sách từ dừng cũng được bỏ dấu). Khi tìm kiếm, từ khóa được chuẩn hóa và **bỏ dấu** trước khi vector hóa bằng vectorizer này. Hai bộ vector được huấn luyện và lưu cùng nhau trong một lần chạy `tfidf`.
+**Bộ vector TF-IDF riêng cho tìm kiếm:** ngoài bộ vector của CB (mục 3, giữ dấu), khi huấn luyện TF-IDF hệ thống tạo thêm một bộ vectorizer + ma trận riêng cho tìm kiếm, tính trên văn bản sách **đã bỏ dấu** (cùng cách ghép văn bản và tiền xử lý ở mục 3.1–3.3). Từ dừng được loại trên văn bản còn dấu rồi mới bỏ dấu, tương đương dùng danh sách đã bỏ dấu nhưng không xóa nhầm (ví dụ "đã" là từ dừng, còn "da" trong "da thịt" thì không). Khi tìm kiếm, từ khóa được chuẩn hóa và **bỏ dấu** trước khi vector hóa bằng vectorizer này. Hai bộ vector được huấn luyện và lưu cùng nhau trong một lần chạy `tfidf`.
 
 | Trạng thái | Xử lý |
 |---|---|
@@ -209,14 +234,17 @@ Trước B18, `GET /api/books?q=` cung cấp tìm kiếm đơn giản (`unaccent
 - Lần chạy `running` quá **30 phút** được coi là bị treo: đánh dấu `failed` và không còn chặn lần huấn luyện mới.
 - Mỗi lần huấn luyện ghi một dòng cho **mỗi loại mô hình** vào `model_training_runs` (huấn luyện `all` tạo hai dòng `tfidf` và `svd`).
 - Thay đổi sách được báo qua `recommendations/services.py::on_book_content_changed(book_id)`. Ở B09 hàm này để rỗng; B19 nối vào tác vụ Celery (gộp thay đổi trong 5 phút).
-- Mô hình lưu ở `artifacts/<loại>/<thời gian>.joblib`. Hệ thống chỉ chuyển sang mô hình mới khi huấn luyện **thành công**; nếu lỗi thì giữ mô hình cũ.
+- Mô hình lưu ở `artifacts/<loại>/<thời gian>.joblib`, ghi qua file tạm rồi đổi tên. Hệ thống chỉ chuyển sang mô hình mới khi huấn luyện **thành công**; nếu lỗi thì giữ mô hình cũ.
+- **Mô hình đang dùng** của mỗi loại là dòng `model_training_runs` có `status = success` mới nhất (`artifact_path` tương đối với `artifacts/`). Từ B14, `train_tfidf` đã ghi dòng này (`running` → `success`/`failed`); lệnh `python manage.py train_recommender --model tfidf` huấn luyện thủ công. B19 bổ sung tác vụ Celery, chặn chạy trùng, xử lý lần chạy treo và API quản trị.
+- Mỗi tiến trình (backend, Celery worker) giữ mô hình trong bộ nhớ. Mỗi lần dùng, tiến trình đọc `artifact_path` của lần thành công mới nhất và nạp lại nếu đường dẫn đổi. **Request không bao giờ huấn luyện**: chưa có mô hình thì dùng phương án dự phòng.
+- `books.updated_at` không dùng để quyết định huấn luyện lại, vì cột này không đổi khi sửa tác giả, thể loại của sách hay đổi tên tác giả, thể loại, NXB. Thay đổi được báo qua `on_book_content_changed`.
 
 ### 9.2. Bộ nhớ đệm (Redis)
 
 | Khóa | Nội dung | Hết hạn / xóa khi |
 |---|---|---|
 | `rec:user:{id}:home` | Danh sách *"Dành cho bạn"* | 1 giờ; xóa khi người dùng mua, đánh giá, yêu thích hoặc đổi thể loại quan tâm |
-| `rec:book:{id}:similar_cb` | Sách tương tự (CB) | Khi huấn luyện lại TF-IDF |
+| `rec:book:{id}:similar_cb` | Sách tương tự (CB): xếp hạng chưa lọc theo người dùng, kèm đường dẫn mô hình | Không hết hạn; xóa khi huấn luyện lại TF-IDF. Đường dẫn mô hình khác mô hình đang dùng thì tính lại |
 | `rec:book:{id}:similar_cf` | Sách tương tự (CF) | Khi huấn luyện lại SVD |
 | `rec:popular:*` | Bán chạy, đánh giá cao | 10 phút |
 | `search:popular_keywords` | Từ khóa phổ biến | 10 phút |
@@ -287,9 +315,13 @@ Toàn bộ tham số khai báo tập trung trong `settings.RECOMMENDER`:
 |---|---|
 | Điểm quy đổi hành vi | Mục 2.1 |
 | Khoảng thời gian chống đếm trùng lượt xem (`VIEW_DEDUP_MINUTES`) | 30 phút (mục 2.1) |
-| Số sách gần nhất cho hồ sơ CB | 30 |
-| Trọng số vector thể loại quan tâm trong hồ sơ CB | 3 |
-| Số sách tương tự lưu sẵn mỗi sách | 50 |
+| Số lần lặp mỗi trường khi ghép văn bản (`CB_FIELD_WEIGHTS`) | tên ×2, tác giả ×3, thể loại ×3, NXB ×1, mô tả ×1. Tác giả, thể loại là tín hiệu mạnh nhất; mô tả dài nên không cần lặp (mục 3.1) |
+| Tham số TF-IDF (`TFIDF_PARAMS`) | `ngram_range=(1, 2)`, `min_df=1`, `max_df=0.8`, `sublinear_tf=True` (lý do ở mục 3.3) |
+| Số sách gần nhất cho hồ sơ CB (`CB_PROFILE_RECENT_BOOKS`) | 30. Hồ sơ phản ánh sở thích gần đây, chi phí tính toán nhỏ |
+| Trọng số vector thể loại quan tâm trong hồ sơ CB (`CB_PREFERRED_CATEGORY_WEIGHT`) | 3. Bằng điểm yêu thích/giỏ hàng: thể loại tự chọn là tín hiệu rõ, nhưng không mạnh bằng mua (5) |
+| Số sao tối thiểu để sách vào hồ sơ CB (`CB_PROFILE_MIN_RATING`) | 3. Sách đánh giá ≤ 2 sao là sách bị chê, không dùng để tìm sách giống |
+| Số sách tương tự lưu sẵn mỗi sách (`SIMILAR_BOOKS_STORED`) | 50. Lưu dư để sau khi lọc (ẩn, hết hàng, đã mua, 3 sách/tác giả) vẫn đủ số cần hiển thị |
+| Số sách hiển thị ở *"Sách tương tự"* (`SIMILAR_BOOKS_LIMIT`) | 8 (mục 7) |
 | Tham số SVD | `n_factors=50`, `n_epochs=20`, `lr_all=0.005`, `reg_all=0.02` |
 | Ngưỡng huấn luyện SVD | 50 người dùng, 1.000 cặp |
 | Ngưỡng dùng CF cho người dùng / sách | 5 sách / 5 người dùng |

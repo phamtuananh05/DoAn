@@ -25,6 +25,7 @@ from catalog.serializers import (
 )
 from interactions.models import UserInteraction
 from interactions.services import record_interaction
+from recommendations.lists import similar_books
 from reviews import services as review_services
 from reviews.serializers import ReviewCreateSerializer
 
@@ -74,6 +75,18 @@ class BookDetailView(APIView):
         record_interaction(request.user, book, UserInteraction.Type.VIEW)
         personal = services.personal_book_info(request.user, book)
         return Response(BookDetailSerializer(book, context={"personal": personal}).data)
+
+
+class BookSimilarView(APIView):
+    """ "Sách tương tự" (CB sách – sách, 03-api.md mục 9). Không ghi hành vi."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request, slug):
+        book = services.get_active_book_or_404(slug)
+        source, books = similar_books(book, request.user)
+        results = BookListSerializer(books, many=True, context={"request": request}).data
+        return Response({"source": source, "results": results})
 
 
 class BookReviewListView(ListAPIView):
