@@ -4,7 +4,10 @@
 
 **Dữ liệu sách chốt ngày 14/12/2026, trước B13.** Danh sách sách, tác giả, thể loại không thay đổi nữa: dữ liệu mô phỏng (B13) chọn sách theo thứ tự id và thể loại, nên giữ cố định bộ sách thì cùng seed sẽ tạo lại đúng bộ dữ liệu, kết quả đánh giá thuật toán (B21) tái lập được.
 
-Trạng thái xác minh nhà xuất bản khi chốt: **54 sách đã xác minh (người dùng tự tra)** trên Fahasa/Tiki (các bảng ở mục "Sửa nhà xuất bản theo kết quả tra cứu", "Hoàn tất nhà xuất bản", "Xác minh 13 sách còn lại"); **107 sách chưa xác minh**, liệt kê ở mục "Sách chưa được người dùng xác minh NXB" cuối file.
+**Toàn bộ 161 sách đã được người dùng xác minh NXB** (tự tra trên Fahasa/Tiki):
+
+- 54 sách trong các bảng ở mục "Sửa nhà xuất bản theo kết quả tra cứu", "Hoàn tất nhà xuất bản", "Xác minh 13 sách còn lại".
+- 107 sách còn lại được đối chiếu sau khi chốt: 101 sách khớp, 5 sách đổi NXB theo ấn bản hiện hành, 1 sách giữ NXB của ấn bản gốc. Xem mục "Điều chỉnh NXB 5 sách sau khi chốt".
 
 ## Cách tạo
 
@@ -72,7 +75,7 @@ Tên sách và tác giả của các mục còn lại tôi khá chắc chắn. P
 
 **b) NXB chưa xác minh:** đã xử lý hết (xem mục "Xác minh 13 sách còn lại" bên dưới).
 
-**c) Các sách còn lại:** NXB do Claude chọn, người dùng chưa tra; xem mục "Sách chưa được người dùng xác minh NXB" cuối file.
+**c) Các sách còn lại (107 sách):** người dùng đã đối chiếu hết; xem mục "Điều chỉnh NXB 5 sách sau khi chốt".
 
 ### 2. Nhà xuất bản: các sách kinh điển có nhiều ấn bản
 
@@ -186,22 +189,39 @@ Người dùng đã tự tra trên Fahasa/Tiki cả 13 sách trong mục "NXB ch
 
 - Nhập lại `import_books data/books.csv`: 0 sách mới, 161 cập nhật, 0 lỗi, 0 cảnh báo. Không có NXB nào còn 0 sách.
 
-## Sách chưa được người dùng xác minh NXB
+### Điều chỉnh NXB 5 sách sau khi chốt
 
-Lập khi chốt dữ liệu (14/12/2026) bằng cách so `data/books.csv` với các sách đã có trong ba bảng người dùng tự tra ở trên. **107 sách**; NXB là giá trị Claude chọn. Phần lớn là sách văn học kinh điển có nhiều ấn bản (mục 2 của "DANH SÁCH CẦN NGƯỜI DÙNG KIỂM TRA LẠI"), nên NXB ghi là **một ấn bản đại diện**. Riêng *Biểu Tượng Thất Truyền*, *Cô Gái Có Hình Xăm Rồng*, *Chiến Lược Đại Dương Xanh* đã được Claude đối chiếu bằng tìm kiếm web (mục "Xác minh bằng tìm kiếm web"), người dùng chưa tra.
+**Điều chỉnh NXB 5 sách ngày 14/12/2026 sau khi chốt; không đổi id, thể loại nên dữ liệu mô phỏng không bị ảnh hưởng.**
 
-| NXB | Số sách | Sách |
-|---|---|---|
-| NXB Trẻ | 42 | Tôi Thấy Hoa Vàng Trên Cỏ Xanh; Mắt Biếc; Cho Tôi Xin Một Vé Đi Tuổi Thơ; Lược Sử Thời Gian; Nhà Lãnh Đạo Không Chức Danh; Cha Giàu Cha Nghèo; Trên Đường Băng; Nỗi Buồn Chiến Tranh; Cánh Đồng Bất Tận; Cô Gái Đến Từ Hôm Qua; Ngồi Khóc Trên Cây; Hạ Đỏ; Còn Chút Gì Để Nhớ; Bảy Bước Tới Mùa Hè; Cây Chuối Non Đi Giày Xanh; Ngày Xưa Có Một Chuyện Tình; Đảo Mộng Mơ; Trại Hoa Vàng; Bàn Có Năm Chỗ Ngồi; Phòng Trọ Ba Người; Lá Nằm Trong Lá; Có Hai Con Mèo Ngồi Bên Cửa Sổ; Tôi Là Bêtô; Làm Bạn Với Bầu Trời; Chúc Một Ngày Tốt Lành; Harry Potter Và Hòn Đá Phù Thủy; Harry Potter Và Phòng Chứa Bí Mật; Harry Potter Và Tên Tù Nhân Ngục Azkaban; Suối Nguồn; Án Mạng Trên Chuyến Tàu Tốc Hành Phương Đông; Và Rồi Chẳng Còn Ai; Vụ Ám Sát Ông Roger Ackroyd; Án Mạng Trên Sông Nile; Đời Ngắn Đừng Ngủ Dài; Ba Người Thầy Vĩ Đại; Cà Phê Cùng Tony; Từ Tốt Đến Vĩ Đại; Không Đến Một; Thế Giới Phẳng; Tại Sao Các Quốc Gia Thất Bại; Vũ Trụ Trong Vỏ Hạt Dẻ; Bản Thiết Kế Vĩ Đại |
-| NXB Văn Học | 35 | Số Đỏ; Việt Nam Sử Lược; Ông Già Và Biển Cả; Tắt Đèn; Lều Chõng; Việc Làng; Chí Phèo; Sống Mòn; Giông Tố; Vỡ Đê; Đoạn Tuyệt; Gánh Hàng Hoa; Hồn Bướm Mơ Tiên; Bỉ Vỏ; Truyện Kiều; Vang Bóng Một Thời; Thương Nhớ Mười Hai; Gió Đầu Mùa; Hà Nội Băm Sáu Phố Phường; Hoàng Lê Nhất Thống Chí; Không Gia Đình; Cuốn Theo Chiều Gió; Những Người Khốn Khổ; Nhà Thờ Đức Bà Paris; Chiến Tranh Và Hòa Bình; Anna Karenina; Tội Ác Và Hình Phạt; Kiêu Hãnh Và Định Kiến; Đồi Gió Hú; Thép Đã Tôi Thế Đấy; Bố Già; Chuông Nguyện Hồn Ai; Giã Từ Vũ Khí; Con Chó Của Dòng Họ Baskerville; Việt Nam Phong Tục |
-| NXB Kim Đồng | 8 | Dế Mèn Phiêu Lưu Ký; Những Ngày Thơ Ấu; Đất Rừng Phương Nam; Tuổi Thơ Dữ Dội; Quê Nội; Những Cuộc Phiêu Lưu Của Tom Sawyer; Alice Ở Xứ Sở Thần Tiên; Những Tấm Lòng Cao Cả |
-| NXB Tổng Hợp TP.HCM | 7 | Đắc Nhân Tâm; Quẳng Gánh Lo Đi Và Vui Sống; Đời Thay Đổi Khi Chúng Ta Thay Đổi; Muôn Kiếp Nhân Sinh; Hiểu Về Trái Tim; Hành Trình Về Phương Đông; Đi Tìm Lẽ Sống |
-| NXB Hội Nhà Văn | 5 | Nhà Giả Kim; Hoàng Tử Bé; Nhật Ký Đặng Thùy Trâm; Nhật Ký Anne Frank; Biểu Tượng Thất Truyền |
-| NXB Tri Thức | 5 | Sapiens: Lược Sử Loài Người; Tâm Lý Học Đám Đông; Gen Vị Kỷ; Nguồn Gốc Các Loài; Thế Giới Như Tôi Thấy |
-| NXB Khoa Học Xã Hội | 1 | Đại Việt Sử Ký Toàn Thư |
-| NXB Lao Động - Xã Hội | 1 | Chiến Lược Đại Dương Xanh |
-| NXB Phụ Nữ | 1 | Cô Gái Có Hình Xăm Rồng |
-| NXB Thanh Niên | 1 | Mãi Mãi Tuổi Hai Mươi |
-| NXB Thế Giới | 1 | Tư Duy Nhanh Và Chậm |
+Người dùng đối chiếu 107 sách chưa xác minh trên Fahasa:
 
-Dữ liệu đã chốt nên danh sách này chỉ để ghi nhận độ tin cậy của cột `publisher`; nếu sau này sửa NXB thì chỉ sửa `publisher` (không đổi sách, tác giả, thể loại), không ảnh hưởng dữ liệu mô phỏng.
+- **101 sách khớp** NXB phổ biến hoặc ấn bản đại diện, giữ nguyên.
+- **Mãi Mãi Tuổi Hai Mươi** giữ `NXB Thanh Niên`: đây là NXB của ấn bản gốc (2005). Bản tái bản năm 2025 do NXB Kim Đồng in.
+- **5 sách đổi NXB** theo ấn bản đang lưu hành phổ biến:
+
+  | Sách | Trước | Sau | Ghi chú |
+  |---|---|---|---|
+  | Ba Người Thầy Vĩ Đại | NXB Trẻ | NXB Lao Động | Ấn bản hiện hành của Thái Hà Books; NXB Trẻ từng in bản cũ |
+  | Đời Thay Đổi Khi Chúng Ta Thay Đổi | NXB Tổng Hợp TP.HCM | NXB Trẻ | Bộ 8 tập |
+  | Hiểu Về Trái Tim | NXB Tổng Hợp TP.HCM | NXB Trẻ | First News, các đợt in gần đây |
+  | Hành Trình Về Phương Đông | NXB Tổng Hợp TP.HCM | NXB Thế Giới | First News |
+  | Tâm Lý Học Đám Đông | NXB Tri Thức | NXB Thế Giới | |
+
+**Cách sửa:**
+
+- `data/books.csv`: chỉ đổi cột `publisher` của 5 dòng.
+- **DB phát triển:** sửa tại chỗ bằng `manage.py shell`, trong một transaction:
+  - Tìm sách theo tên sách + tác giả đầu tiên (giống cách `import_books` nhận diện sách), mỗi sách phải ra đúng 1 kết quả.
+  - Lấy NXB bằng `Publisher.objects.get_or_create`. Cả 3 NXB đích đã có sẵn nên không tạo mới. `NXB Lao Động` là bản ghi riêng, khác `NXB Lao Động - Xã Hội`.
+  - Chỉ ghi `publisher`, `updated_at` (`save(update_fields=...)`). `updated_at` đổi là đúng ý nghĩa, vì NXB là một phần văn bản TF-IDF.
+- **Không dùng `docker compose down -v`, không chạy lại `import_books`.** Lệnh import ghi đè cả 161 sách (xem mục "Vấn đề còn lại").
+
+**Kiểm tra:**
+
+- Trước và sau khi sửa không đổi: id, tồn kho, giá, `sold_count`, `avg_rating`, `rating_count`, thể loại, tác giả của cả 161 sách; số người dùng giả (300), dòng `user_interactions` (23.371), đơn (1.097), dòng đơn (1.967), đánh giá (1.177).
+- Cột `publisher` của cả 161 sách trong DB khớp `data/books.csv`.
+- Vẫn 17 NXB, không NXB nào hết sách (nếu có cũng giữ lại, không xóa). Nhiều sách nhất: NXB Trẻ (44), NXB Văn Học (43), NXB Hội Nhà Văn (17), NXB Thế Giới (11).
+
+## Vấn đề còn lại
+
+- `import_books` ghi đè `price`, `stock`, `description`, đặt `cover_image` về rỗng và đổi `updated_at` của mọi sách khi chạy lại → cần sửa trước B23 (ví dụ: chỉ tạo sách mới, hoặc thêm tùy chọn `--update` chỉ cập nhật các cột được chỉ định, không bao giờ xóa ảnh bìa đã có). Chưa sửa code `import_books` ở bước này.
