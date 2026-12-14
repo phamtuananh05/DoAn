@@ -215,7 +215,7 @@ Sắp xếp theo `books.sold_count` giảm dần; bằng nhau thì `id` tăng d�
 | Chi tiết sách – *"Sách tương tự"* | CB sách – sách | CB sách – sách | 8 |
 | Chi tiết sách – *"Người đọc sách này cũng thích"* | CF sách – sách (dự phòng: CB) | CF sách – sách (dự phòng: CB) | 8 |
 | Giỏ hàng – *"Có thể bạn cần thêm"* | Gộp sách tương tự (CB) của các sách trong giỏ, xếp lại theo điểm Hybrid | Gộp sách tương tự (CB) của các sách trong giỏ | 6 |
-| Kết quả tìm kiếm – *"Có thể bạn cũng thích"* | Sách tương tự với 3 kết quả đầu, xếp lại theo điểm Hybrid | Sách tương tự với 3 kết quả đầu | 6 |
+| Kết quả tìm kiếm – *"Có thể bạn cũng thích"* | Sách tương tự với 3 kết quả đầu (gộp như ở giỏ hàng), xếp lại theo điểm Hybrid; loại sách đã có trong kết quả | Sách tương tự với 3 kết quả đầu; loại sách đã có trong kết quả | 6 |
 
 Mọi danh sách đều loại bỏ sách đang xem, sách bị ẩn, hết hàng. Ở giỏ hàng loại thêm sách đã có trong giỏ (BR15). *"Dành cho bạn"* của khách hàng loại thêm sách đã tương tác (mục 5.3).
 
@@ -229,14 +229,26 @@ Mọi danh sách đều loại bỏ sách đang xem, sách bị ẩn, hết hàn
 
 | Trạng thái | Xử lý |
 |---|---|
-| **1. Chưa nhập** (nhấn vào ô tìm kiếm) | • 5 từ khóa gần nhất: khách hàng lấy từ `search_logs`, khách vãng lai lấy từ trình duyệt<br>• 8 từ khóa phổ biến trong 7 ngày (chỉ tính lượt có `result_count > 0`)<br>• 4 sách gợi ý như mục *"Dành cho bạn"* |
-| **2. Đang nhập** (từ 2 ký tự, chờ 300 ms sau lần gõ cuối) | • Tối đa 5 sách, 3 tác giả, 3 thể loại có tên chứa từ khóa (không phân biệt dấu)<br>• Ưu tiên khớp phần đầu, sau đó theo `sold_count`. Khách hàng được cộng điểm cho sách thuộc thể loại quan tâm |
-| **3. Có kết quả** | • Độ liên quan = Cosine(vector TF-IDF tìm kiếm của từ khóa đã bỏ dấu, vector tìm kiếm của sách), cộng thêm điểm khi khớp chính xác tên sách hoặc tác giả (so khớp không dấu bằng `unaccent`)<br>• Chỉ lấy sách có độ liên quan ≥ 0,05<br>• Khách hàng: `điểm cuối = liên quan + 0,1 × điểm Hybrid`, để sở thích chỉ ảnh hưởng thứ tự giữa các kết quả gần nhau<br>• Kèm mục *"Có thể bạn cũng thích"* (mục 7) |
-| **4. Không có kết quả** | • Gợi ý từ khóa gần đúng bằng **RapidFuzz**, so với tên sách, tác giả, thể loại, ngưỡng ≥ 80: *"Có phải bạn muốn tìm: …"* (`did_you_mean` là chuỗi hoặc `null`)<br>• Hạ ngưỡng liên quan xuống 0,02 để tìm sách có nội dung gần (`fallback.source = "cb"`)<br>• Vẫn không có thì hiển thị sách bán chạy (`fallback.source = "popularity"`)<br>• `recommendations = []` |
+| **1. Chưa nhập** (nhấn vào ô tìm kiếm) | • 5 từ khóa gần nhất: khách hàng lấy từ `search_logs`, khách vãng lai lấy từ trình duyệt<br>• 8 từ khóa phổ biến trong 7 ngày (xem quy tắc bên dưới)<br>• 4 sách gợi ý như mục *"Dành cho bạn"*, kèm `source` |
+| **2. Đang nhập** (từ 2 ký tự, chờ 300 ms sau lần gõ cuối) | • Tối đa 5 sách, 3 tác giả, 3 thể loại có tên chứa từ khóa (không phân biệt dấu); tác giả, thể loại chỉ khi còn sách đang bán<br>• Sách: ưu tiên khớp phần đầu tên, sau đó (khách hàng) sách thuộc thể loại quan tâm, rồi `sold_count`. Tác giả, thể loại: khớp phần đầu trước, rồi theo tên |
+| **3. Có kết quả** | • Tập kết quả và điểm liên quan: xem bên dưới<br>• Khách hàng: `điểm cuối = liên quan + 0,1 × điểm Hybrid` (Min-Max trên tập kết quả), để sở thích chỉ ảnh hưởng thứ tự giữa các kết quả gần nhau<br>• Không sách nào chứa nguyên cụm từ khóa trong tên sách/tác giả (chỉ khớp lỏng theo nội dung, thường do gõ sai) và từ khóa không nằm trong tên thể loại nào: vẫn tính `did_you_mean`<br>• Kèm mục *"Có thể bạn cũng thích"* (mục 7), loại mọi sách đã có trong kết quả |
+| **4. Không có kết quả** | • Gợi ý từ khóa gần đúng bằng **RapidFuzz**, ngưỡng ≥ 80: *"Có phải bạn muốn tìm: …"* (`did_you_mean` là chuỗi hoặc `null`)<br>• Hạ ngưỡng liên quan xuống 0,02 để tìm sách có nội dung gần, còn hàng, tối đa 12 (`fallback.source = "cb"`)<br>• Vẫn không có thì hiển thị sách bán chạy (`fallback.source = "popularity"`)<br>• `recommendations = []` |
 
-Mỗi lượt tìm (trạng thái 3, 4) được ghi vào `search_logs`. Định dạng phản hồi: `03-api.md` mục 4.
+**Tập kết quả và điểm liên quan (trạng thái 3).** Ngưỡng tính trên Cosine **gốc**, không tính trên điểm đã cộng:
 
-Trước B18, `GET /api/books?q=` cung cấp tìm kiếm đơn giản (`unaccent` + `ILIKE` trên tên sách, tên tác giả); B18/B20 thay bằng `/api/search` và ô tìm kiếm 4 trạng thái.
+- Sách (đang bán, đúng thể loại lọc) có trong kết quả nếu tên sách hoặc tên tác giả **chứa nguyên cụm** từ khóa (`unaccent` + `ILIKE`, đúng điều kiện của `GET /api/books?q=`), **hoặc** Cosine ≥ max(0,05; 0,3 × Cosine cao nhất của lượt tìm).
+- Điểm liên quan = Cosine + 0,5 nếu chứa nguyên cụm + 0,5 nếu trùng toàn bộ tên sách hoặc tên tác giả (không phân biệt dấu).
+- Bằng điểm thì `id` tăng dần.
+
+Lý do (số liệu đo trên 161 sách, `docs/nhat-ky/B18.md`): văn bản sách dài nên Cosine của đúng cuốn cần tìm không cao ("dac nhan tam" → Đắc Nhân Tâm 0,273), trong khi sách chỉ trùng một âm tiết vẫn đạt 0,05–0,057 ("Tâm Lý Học Đám Đông" 0,053; ba sách nhiễu với "nha gia kim"). Ngưỡng tương đối 0,3 × Cosine cao nhất loại các sách này. Nếu tính ngưỡng trên điểm đã cộng, sách khớp tên đẩy ngưỡng lên cao và loại hết sách chỉ liên quan theo nội dung, thể loại (tìm "tâm lý" mất các sách thể loại Tâm lý học không có chữ đó trong tên). Điều kiện khớp cụm bảo đảm mọi kết quả của `/api/books?q=` đều có trong `/api/search`, và sách mới thêm (chưa có trong mô hình) vẫn tìm được bằng tên. Chưa có mô hình TF-IDF thì chỉ dùng phần khớp cụm.
+
+**Có phải bạn muốn tìm (RapidFuzz).** Lựa chọn là mọi cụm liên tiếp **có cùng số âm tiết với từ khóa** trong tên (bỏ dấu) của sách đang bán, tác giả và thể loại còn sách đang bán; điểm `fuzz.ratio` ≥ 80; từ khóa (bỏ dấu) dưới 4 ký tự thì không gợi ý; bỏ cụm trùng chính từ khóa; bằng điểm thì lấy lựa chọn đứng trước (sách, tác giả, thể loại; theo `id`; theo vị trí trong tên). `did_you_mean` là cụm ở dạng hiển thị gốc, ví dụ "harri poter" → "Harry Potter", "dac nhan tamm" → "Đắc Nhân Tâm". So cả tên dài thì điểm bị kéo xuống ("harri poter" với cả tên sách Harry Potter chỉ đạt 74 theo `WRatio`); so khớp một phần (`partial_ratio`, `WRatio`) lại gợi ý bừa cho từ khóa không liên quan ("lap trinh python" → "Hành Trình Về Phương Đông" 85,5).
+
+**Từ khóa phổ biến.** Chỉ tính log của **khách hàng đã đăng nhập** trong 7 ngày, lượt có `result_count > 0`; xếp theo **số khách hàng khác nhau** đã tìm (cần ít nhất 2 người), rồi theo từ khóa. Danh sách hiển thị công khai: đếm theo lượt (kể cả khách vãng lai) thì một người tìm lặp lại có thể đưa từ khóa tùy ý lên. Thiếu 8 từ khóa thì bổ sung tên các sách bán chạy nhất đang bán (chữ thường), để không trống khi chưa có lịch sử (dữ liệu mô phỏng không tạo `search_logs`).
+
+**Ghi `search_logs`.** Mỗi lượt tìm hợp lệ ở **trang 1** của `/api/search` (trạng thái 3, 4) ghi một dòng; chuyển trang là cùng một lượt tìm nên không ghi. Không ghi khi gõ phím (`/api/search/suggestions`), khi request lỗi (400, 429), và với quản trị viên. Chỉ lưu người dùng (NULL với khách vãng lai), từ khóa đã chuẩn hóa, thể loại lọc, số kết quả (trạng thái 4 ghi 0); không lưu IP hay thông tin trình duyệt. Tìm kiếm không phải hành vi trong `user_interactions` nên không xóa bộ nhớ đệm gợi ý. Định dạng phản hồi: `03-api.md` mục 4.
+
+Trước B18, `GET /api/books?q=` cung cấp tìm kiếm đơn giản (`unaccent` + `ILIKE` trên tên sách, tên tác giả); B18 làm API `/api/search`, B20 thay ô tìm kiếm đơn giản bằng ô tìm kiếm 4 trạng thái.
 
 ## 9. Cập nhật mô hình và bộ nhớ đệm
 
@@ -266,7 +278,7 @@ Trước B18, `GET /api/books?q=` cung cấp tìm kiếm đơn giản (`unaccent
 | `rec:book:{id}:similar_cb` | Sách tương tự (CB): xếp hạng chưa lọc theo người dùng, kèm đường dẫn mô hình | Không hết hạn; xóa khi huấn luyện lại TF-IDF. Đường dẫn mô hình khác mô hình đang dùng thì tính lại |
 | `rec:book:{id}:similar_cf` | Sách tương tự (CF, cosine `q_i`): xếp hạng chưa lọc theo người dùng, kèm đường dẫn mô hình | Không hết hạn; xóa khi huấn luyện lại SVD. Đường dẫn mô hình khác mô hình đang dùng thì tính lại |
 | `rec:popular:{bestseller,top_rated,combined}` | Thứ tự toàn bộ sách đang bán theo bán chạy, đánh giá cao, điểm phổ biến kết hợp (chưa lọc theo người dùng) | 10 phút (`POPULAR_CACHE_SECONDS`); không xóa chủ động khi đơn hoàn thành, đánh giá thay đổi hay sửa sách, vì sách ẩn, hết hàng, đã mua đã được lọc lại khi đọc |
-| `search:popular_keywords` | Từ khóa phổ biến | 10 phút |
+| `search:popular_keywords` | Từ khóa phổ biến (đã bổ sung tên sách bán chạy) | 10 phút (`SEARCH_POPULAR_KEYWORDS_CACHE_SECONDS`) |
 
 Việc xóa bộ nhớ đệm khi người dùng có hành vi mới giúp phần CB phản ánh hành vi gần như tức thời, dù SVD chỉ cập nhật hằng ngày. Lượt xem đầu tiên cũng xóa đệm, để tài khoản mới xem vài sách rồi quay lại trang chủ thấy gợi ý thay đổi ngay; xem lại không xóa để không tính lại sau mỗi lượt xem. Tính lại danh sách khi chưa có đệm mất khoảng 20–30 ms trên dữ liệu mô phỏng (`docs/nhat-ky/B17.md`).
 
@@ -357,9 +369,16 @@ Toàn bộ tham số khai báo tập trung trong `settings.RECOMMENDER`:
 | Số sách *"Dành cho bạn"* / *"Bán chạy"*, *"Đánh giá cao"* (`HOME_LIMIT`, `POPULAR_LIMIT`) | 12 / 12 (mục 7) |
 | Số sách *"Có thể bạn cần thêm"* (`CART_LIMIT`) | 6 (mục 7) |
 | Thời hạn bộ nhớ đệm *"Dành cho bạn"* (`USER_HOME_CACHE_SECONDS`) | 3.600 giây (mục 9.2) |
-| Ngưỡng liên quan tìm kiếm | 0,05 (dự phòng 0,02) |
-| Hệ số cá nhân hóa kết quả tìm kiếm | 0,1 |
-| Ngưỡng RapidFuzz | 80 |
+| Ngưỡng liên quan tìm kiếm (`SEARCH_MIN_RELEVANCE`, `SEARCH_RELATIVE_RELEVANCE`) | max(0,05; 0,3 × Cosine cao nhất), tính trên Cosine gốc (mục 8) |
+| Ngưỡng dự phòng, số sách dự phòng (`SEARCH_FALLBACK_RELEVANCE`, `SEARCH_FALLBACK_LIMIT`) | 0,02 / 12 |
+| Điểm cộng khớp tên (`SEARCH_PHRASE_MATCH_BONUS`, `SEARCH_EXACT_MATCH_BONUS`) | 0,5 khi chứa nguyên cụm, thêm 0,5 khi trùng toàn bộ tên. Lớn hơn hẳn Cosine thường gặp (≤ 0,35) và hệ số cá nhân hóa, nên sách khớp tên luôn đứng trước |
+| Hệ số cá nhân hóa kết quả tìm kiếm (`SEARCH_PERSONALIZATION_WEIGHT`) | 0,1 |
+| Ngưỡng RapidFuzz, độ dài từ khóa tối thiểu (`FUZZY_THRESHOLD`, `FUZZY_MIN_LENGTH`) | 80 / 4 ký tự (bỏ dấu) |
+| Độ dài tối đa của từ khóa (`SEARCH_MAX_KEYWORD_LENGTH`) | 100 ký tự |
+| Gợi ý khi đang nhập (`SEARCH_SUGGEST_MIN_LENGTH`, `SEARCH_SUGGEST_LIMITS`) | từ 2 ký tự; 5 sách, 3 tác giả, 3 thể loại |
+| Ô trống (`SEARCH_RECENT_KEYWORDS`, `SEARCH_POPULAR_KEYWORDS`, `SEARCH_HOME_BOOKS`) | 5 từ khóa gần đây, 8 từ khóa phổ biến, 4 sách |
+| Từ khóa phổ biến (`SEARCH_POPULAR_DAYS`, `SEARCH_POPULAR_MIN_USERS`, `SEARCH_POPULAR_KEYWORDS_CACHE_SECONDS`) | 7 ngày, ít nhất 2 khách hàng, đệm 600 giây |
+| *"Có thể bạn cũng thích"* (`SEARCH_SEED_RESULTS`, `SEARCH_RECOMMEND_LIMIT`) | sách tương tự với 3 kết quả đầu; 6 sách |
 | Giờ huấn luyện định kỳ | 02:00 |
 | Thời gian gộp thay đổi sách trước khi tính lại TF-IDF | 5 phút |
 | Thời gian tối đa của một lần huấn luyện trước khi coi là treo | 30 phút |

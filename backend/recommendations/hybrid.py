@@ -119,7 +119,8 @@ def _scores(user, models: Models, candidate_ids, num_books: int):
     return alpha, cb, cf
 
 
-def _rank(alpha, cb, cf, candidates) -> Ranking:
+def _scored(alpha, cb, cf, candidates) -> tuple[str | None, list[tuple[int, float]]]:
+    """(phương pháp thực tế, [(id, điểm Hybrid)] giảm dần); không có điểm nào thì (None, [])."""
     if alpha < 1 and cf:
         # Hồ sơ CB rỗng (ví dụ chỉ tương tác sách bị chê) thì thực tế chỉ dùng CF
         source = SOURCE_HYBRID if cb else SOURCE_CF
@@ -127,8 +128,12 @@ def _rank(alpha, cb, cf, candidates) -> Ranking:
     elif cb:
         source, effective_alpha = SOURCE_CB, 1.0
     else:
-        return Ranking(None, [], alpha)
-    ranked = combine_scores(cb, cf, candidates, effective_alpha)
+        return None, []
+    return source, combine_scores(cb, cf, candidates, effective_alpha)
+
+
+def _rank(alpha, cb, cf, candidates) -> Ranking:
+    source, ranked = _scored(alpha, cb, cf, candidates)
     return Ranking(source, [i for i, _ in ranked], alpha)
 
 
@@ -162,6 +167,19 @@ def rank_candidates(user, models: Models, candidate_ids, num_books: int) -> Rank
         return Ranking(None, [], 1.0)
     alpha, cb, cf = _scores(user, models, candidates, num_books)
     return _rank(alpha, cb, cf, candidates)
+
+
+def candidate_scores(user, models: Models, candidate_ids, num_books: int) -> dict[int, float]:
+    """Điểm Hybrid (0–1, Min-Max trên tập ứng viên) của từng ứng viên cho trước.
+
+    Dùng để cá nhân hóa thứ tự kết quả tìm kiếm (04-goi-y.md mục 8). Hồ sơ rỗng trả {}.
+    """
+    candidates = list(dict.fromkeys(candidate_ids))
+    if not candidates:
+        return {}
+    alpha, cb, cf = _scores(user, models, candidates, num_books)
+    _, scored = _scored(alpha, cb, cf, candidates)
+    return dict(scored)
 
 
 def cb_ranking(user, models: Models, exclude_ids) -> list[int]:

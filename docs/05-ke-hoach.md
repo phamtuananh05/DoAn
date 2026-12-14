@@ -227,7 +227,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - *Tài liệu:* `04-goi-y.md` mục 5, 7, 9.2.
   - *Tiêu chí:* test α đổi đúng theo số tương tác; khách 0 tương tác dùng Preference/Popularity; `source` phản ánh đúng phương pháp (α = 1 là `cb`); không gợi ý sách đã mua; đọc từ bộ nhớ đệm vẫn lọc sách vừa bị ẩn/hết hàng; không bao giờ trả danh sách rỗng.
 
-- [ ] **B18. Gợi ý trong tìm kiếm**
+- [x] **B18. Gợi ý trong tìm kiếm**
   - 4 trạng thái; so khớp không dấu bằng `unaccent`; RapidFuzz; ghi `search_logs`.
   - API `/api/search/suggestions`, `/api/search`.
   - *Tài liệu:* `04-goi-y.md` mục 8; `03-api.md` mục 4.

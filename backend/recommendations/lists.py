@@ -3,6 +3,7 @@
 B14: "Sách tương tự". B15: "Bán chạy", "Đánh giá cao".
 B16: "Người đọc sách này cũng thích" (CF sách – sách, dự phòng CB).
 B17: "Dành cho bạn" (Hybrid → CB → Preference → Popularity, bộ nhớ đệm), "Có thể bạn cần thêm".
+B18: "Có thể bạn cũng thích" ở kết quả tìm kiếm.
 
 Mọi danh sách trả kèm `source` là phương pháp thực tế đã dùng (03-api.md mục 9) và không bao
 giờ rỗng khi còn sách hợp lệ (BR16).
@@ -273,26 +274,20 @@ def cart_book_ids(user, requested_book_ids) -> list[int]:
     )
 
 
-def cart_books(user=None, requested_book_ids=None) -> tuple[str, list[Book]]:
-    """ "Có thể bạn cần thêm" ở giỏ hàng (mục 7).
+def _similar_to_books(seed_ids, user, filter_args) -> tuple[str, list[int]]:
+    """Gộp sách tương tự (CB) của các sách gốc, dùng chung cho giỏ hàng và kết quả tìm kiếm.
 
-    Gộp sách tương tự (CB) của các sách trong giỏ theo điểm lớn nhất. Khách hàng: xếp lại tập
-    gộp theo điểm Hybrid của người dùng (`source` hybrid hoặc cb). Loại sách trong giỏ, bị ẩn,
-    hết hàng, đã mua, tối đa 3 sách/tác giả (BR15). Thiếu thì bổ sung Popularity; giỏ rỗng hoặc
-    CB không có sách nào thì `source = "popularity"`.
+    Mỗi sách ứng viên lấy điểm CB cao nhất so với các sách gốc. Khách hàng: xếp lại tập gộp
+    (sau lọc BR15) theo điểm Hybrid (`source` hybrid hoặc cb). Lọc theo `filter_args`; thiếu thì
+    bổ sung Popularity. Không có sách gốc, chưa có mô hình hoặc CB không còn sách thì
+    `source = "popularity"`.
     """
-    cart_ids = cart_book_ids(user, requested_book_ids)
-    filter_args = {
-        "limit": settings.RECOMMENDER["CART_LIMIT"],
-        "user": user,
-        "exclude_ids": set(cart_ids),
-    }
     ids: list[int] = []
     source = SOURCE_POPULARITY
     ranking = None
     model = content_based.get_tfidf_model()
-    if cart_ids and model is not None:
-        merged = merged_similar_ids(cart_ids, model)
+    if seed_ids and model is not None:
+        merged = merged_similar_ids(seed_ids, model)
         if _is_customer(user):
             # Tập ứng viên sau lọc BR15 (chưa giới hạn tác giả), rồi xếp lại theo Hybrid
             candidates = filter_recommendable(
@@ -311,5 +306,41 @@ def cart_books(user=None, requested_book_ids=None) -> tuple[str, list[Book]]:
         ids = filter_recommendable(merged, **filter_args)
         if ids:
             source = ranking.source if ranking is not None and ranking.ids else SOURCE_CB
-    ids = _fill_popularity(ids, **filter_args)
+    return source, _fill_popularity(ids, **filter_args)
+
+
+def cart_books(user=None, requested_book_ids=None) -> tuple[str, list[Book]]:
+    """ "Có thể bạn cần thêm" ở giỏ hàng (mục 7).
+
+    Gộp sách tương tự (CB) của các sách trong giỏ theo điểm lớn nhất. Khách hàng: xếp lại tập
+    gộp theo điểm Hybrid của người dùng (`source` hybrid hoặc cb). Loại sách trong giỏ, bị ẩn,
+    hết hàng, đã mua, tối đa 3 sách/tác giả (BR15). Thiếu thì bổ sung Popularity; giỏ rỗng hoặc
+    CB không có sách nào thì `source = "popularity"`.
+    """
+    cart_ids = cart_book_ids(user, requested_book_ids)
+    filter_args = {
+        "limit": settings.RECOMMENDER["CART_LIMIT"],
+        "user": user,
+        "exclude_ids": set(cart_ids),
+    }
+    source, ids = _similar_to_books(cart_ids, user, filter_args)
+    return source, books_in_order(ids)
+
+
+# ===== Kết quả tìm kiếm: "Có thể bạn cũng thích" (mục 7, 8) =====
+
+
+def search_related_books(seed_ids, exclude_ids, user=None) -> tuple[str, list[Book]]:
+    """Sách tương tự với các kết quả đầu (`seed_ids`), khách hàng xếp lại theo Hybrid.
+
+    Loại toàn bộ kết quả tìm kiếm (`exclude_ids`), sách bị ẩn, hết hàng, đã mua, tối đa 3
+    sách/tác giả; thiếu thì bổ sung Popularity.
+    """
+    seed_ids = list(seed_ids)
+    filter_args = {
+        "limit": settings.RECOMMENDER["SEARCH_RECOMMEND_LIMIT"],
+        "user": user,
+        "exclude_ids": set(exclude_ids) | set(seed_ids),
+    }
+    source, ids = _similar_to_books(seed_ids, user, filter_args)
     return source, books_in_order(ids)

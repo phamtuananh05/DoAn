@@ -237,7 +237,7 @@ Ràng buộc: UNIQUE (`user_id`, `book_id`) WHERE `type = 'rating'`.
 
 Điểm quy đổi cho từng loại hành vi được quy định trong `04-goi-y.md`, không lưu cố định trong bảng. Như vậy có thể đổi cách tính mà không phải sửa dữ liệu.
 
-**`search_logs`**: lịch sử tìm kiếm, dùng cho gợi ý từ khóa phổ biến và gợi ý theo sở thích
+**`search_logs`**: lịch sử tìm kiếm, dùng cho từ khóa tìm gần đây của khách hàng và từ khóa phổ biến (`04-goi-y.md` mục 8); không dùng trong Hybrid
 
 | Trường | Kiểu | Ràng buộc | Mô tả |
 |---|---|---|---|
@@ -250,7 +250,7 @@ Ràng buộc: UNIQUE (`user_id`, `book_id`) WHERE `type = 'rating'`.
 
 Chỉ mục: (`keyword`), (`user_id`, `created_at`).
 
-Lượt tìm của khách vãng lai vẫn được ghi (không gắn người dùng) để thống kê từ khóa phổ biến. Lịch sử tìm kiếm *hiển thị* cho khách vãng lai lấy từ trình duyệt (BR14).
+Lượt tìm của khách vãng lai vẫn được ghi (không gắn người dùng) để thống kê, nhưng không dùng cho danh sách từ khóa phổ biến (chỉ đếm khách hàng đã đăng nhập, theo số người khác nhau). Lịch sử tìm kiếm *hiển thị* cho khách vãng lai lấy từ trình duyệt (BR14). Không ghi lượt tìm của quản trị viên.
 
 **`model_training_runs`**: lịch sử huấn luyện mô hình gợi ý (UC25, UC28)
 

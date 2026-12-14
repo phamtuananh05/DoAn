@@ -149,6 +149,10 @@ Các quy tắc dưới đây dễ làm sai và ảnh hưởng lớn. Luôn kiể
 - Mọi API gợi ý trả trường `source`.
 - Chỉ chuyển sang mô hình mới khi huấn luyện thành công.
 
+### Môi trường Windows
+- Trong Git Bash, lệnh `docker compose exec` có đường dẫn bắt đầu bằng `/` (ví dụ `/tmp/...`) phải đặt `MSYS_NO_PATHCONV=1`. Git Bash tự đổi `/tmp` thành `C:/Users/...`; trong container đó là đường dẫn tương đối nên file bị ghi nhầm vào thư mục được gắn vào container (`backend/`).
+- Khi ghi file bằng Python, dùng `newline="\n"` (`open(..., "w", newline="\n")` hoặc `write_text(..., newline="\n")`): `write_text` trên Windows sinh CRLF.
+
 ## Quy ước code
 
 ### Chung

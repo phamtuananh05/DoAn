@@ -106,7 +106,7 @@ Trả về mã HTTP phù hợp, kèm nội dung:
 | `TRAINING_RUNNING` | 409 | Đang có lần huấn luyện cùng loại |
 | `METHOD_NOT_ALLOWED` | 405 | Gọi API bằng phương thức không được hỗ trợ |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | `Content-Type` không được hỗ trợ (chỉ nhận JSON, `multipart/form-data`) |
-| `TOO_MANY_REQUESTS` | 429 | Vượt giới hạn tần suất theo IP: `/api/auth/login` 10 lần/phút, `/api/auth/register` 5 lần/phút. `details.retry_after` là số giây cần chờ (kèm header `Retry-After`) |
+| `TOO_MANY_REQUESTS` | 429 | Vượt giới hạn tần suất: `/api/auth/login` 10 lần/phút, `/api/auth/register` 5 lần/phút (theo IP); `/api/search/suggestions` 120 lần/phút, `/api/search` 60 lần/phút (theo người dùng, chưa đăng nhập thì theo IP). `details.retry_after` là số giây cần chờ (kèm header `Retry-After`) |
 | `INTERNAL_ERROR` | 500 | Lỗi không lường trước; `details` rỗng |
 
 Thêm mã mới khi cần thì cập nhật bảng này.
@@ -185,7 +185,7 @@ Thể loại, tác giả, nhà xuất bản sắp xếp theo tên đã bỏ dấ
 | `publisher` | `3` | Lọc theo id nhà xuất bản |
 | `min_price`, `max_price` | `50000`, `200000` | Khoảng giá |
 | `in_stock` | `true` | Chỉ sách còn hàng |
-| `q` | `dac nhan tam` | Tìm đơn giản: lọc bằng `unaccent` + `ILIKE` trên tên sách và tên tác giả. Dùng từ B05 đến khi có `/api/search` (B18) |
+| `q` | `dac nhan tam` | Tìm đơn giản: lọc bằng `unaccent` + `ILIKE` trên tên sách và tên tác giả. Ô tìm kiếm dùng tham số này đến B20 (thay bằng `/api/search`). Mọi sách khớp ở đây đều có trong kết quả `/api/search` |
 | `ids` | `5,9,14` | Lấy nhiều sách theo id (dùng cho giỏ hàng của khách vãng lai), tối đa **100 id**. **Không** trả sách bị ẩn; frontend tự xóa các sách không còn được trả về khỏi giỏ trên trình duyệt. Kết quả vẫn phân trang: frontend gửi kèm `page_size=100` |
 | `ordering` | `-created_at`, `price`, `-price`, `-sold_count`, `-avg_rating` | Sắp xếp. Mặc định `-created_at`; giá trị bằng nhau thì sách mới thêm (id lớn hơn) đứng trước |
 
@@ -229,8 +229,15 @@ Tham số sai (giá không phải số nguyên không âm, `author`/`publisher` 
 
 | Phương thức | Đường dẫn | Quyền | Mô tả | UC |
 |---|---|---|---|---|
-| GET | `/api/search/suggestions?q=` | 🌐 | Gợi ý ở trạng thái 1 (`q` rỗng) và trạng thái 2 (`q` từ 2 ký tự) | UC03 |
-| GET | `/api/search?q=&category=&page=` | 🌐 | Kết quả tìm kiếm ở trạng thái 3 và 4. Ghi `search_logs` | UC03 |
+| GET | `/api/search/suggestions?q=&category_ids=` | 🌐 | Gợi ý ở trạng thái 1 (`q` rỗng) và trạng thái 2 (`q` từ 2 ký tự). Không ghi `search_logs` | UC03 |
+| GET | `/api/search?q=&category=&page=` | 🌐 | Kết quả tìm kiếm ở trạng thái 3 và 4. Trang 1 ghi `search_logs` | UC03 |
+
+Quy tắc chung (`04-goi-y.md` mục 8):
+
+- `q` được chuẩn hóa (NFC, chữ thường, gộp khoảng trắng; giữ dấu), tối đa **100 ký tự**; dài hơn trả 400 `VALIDATION_ERROR` (`details.q`). Ở `/api/search`, `q` thiếu, rỗng hoặc chỉ có khoảng trắng trả 400 `VALIDATION_ERROR`.
+- Ký tự đặc biệt được tìm như chữ thường (`%`, `_` không phải ký tự đại diện).
+- `category` (slug) không tồn tại thì không có kết quả, như `GET /api/books`.
+- Giới hạn tần suất (theo người dùng nếu đã đăng nhập, theo IP nếu chưa): `/api/search/suggestions` 120 lần/phút, `/api/search` 60 lần/phút; vượt trả 429 `TOO_MANY_REQUESTS`.
 
 **`/api/search/suggestions` khi `q` rỗng:**
 
@@ -238,13 +245,15 @@ Tham số sai (giá không phải số nguyên không âm, `author`/`publisher` 
 {
   "recent_keywords": ["tâm lý học", "nguyễn nhật ánh"],
   "popular_keywords": ["đắc nhân tâm", "harry potter"],
+  "recommended_source": "preference",
   "recommended_books": [ ... ]
 }
 ```
 
-`recent_keywords` chỉ có khi đã đăng nhập; khách vãng lai lấy từ trình duyệt.
+- `recent_keywords` luôn có: khách hàng nhận 5 từ khóa gần nhất; khách vãng lai, quản trị viên nhận `[]` (khách vãng lai lấy lịch sử từ trình duyệt).
+- `recommended_books`: 4 sách như *"Dành cho bạn"*; `recommended_source` có cùng ý nghĩa với `source` ở mục 9. Khách vãng lai gửi `category_ids` (thể loại quan tâm lưu trên trình duyệt) như `/api/recommendations/home`.
 
-**`/api/search/suggestions` khi đang nhập:**
+**`/api/search/suggestions` khi đang nhập** (`q` 1 ký tự trả ba mảng rỗng):
 
 ```json
 { "books": [ ... ], "authors": [ { "id": 2, "name": "..." } ], "categories": [ { "slug": "...", "name": "..." } ] }
@@ -258,12 +267,13 @@ Tham số sai (giá không phải số nguyên không âm, `author`/`publisher` 
   "results": [ ... ],
   "did_you_mean": null,
   "fallback": null,
+  "recommendations_source": "cb",
   "recommendations": [ ... ]
 }
 ```
 
-- **Có kết quả:** `results` có dữ liệu, `did_you_mean = null`, `fallback = null`, `recommendations` là mục *"Có thể bạn cũng thích"*.
-- **Không có kết quả:** `results = []`, `recommendations = []`, `did_you_mean` là chuỗi từ khóa gần đúng hoặc `null`, `fallback` có dạng:
+- **Có kết quả:** `results` có dữ liệu (phân trang theo mục 1.4), `fallback = null`, `recommendations` là mục *"Có thể bạn cũng thích"* kèm `recommendations_source` (`hybrid`, `cb` hoặc `popularity`). `did_you_mean` thường là `null`; là chuỗi khi không sách nào chứa nguyên cụm từ khóa trong tên sách/tác giả (kết quả chỉ khớp lỏng theo nội dung, thường do gõ sai, ví dụ "dac nhan tamm") và có từ khóa gần đúng.
+- **Không có kết quả:** `results = []`, `recommendations = []`, `recommendations_source = null`, `did_you_mean` là chuỗi từ khóa gần đúng hoặc `null`, `fallback` có dạng:
 
 ```json
 { "source": "cb", "results": [ ... ] }

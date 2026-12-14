@@ -117,6 +117,9 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "login": "10/min",
         "register": "5/min",
+        # Tìm kiếm (03-api.md mục 4): gợi ý khi gõ phím gọi nhiều hơn tìm kiếm
+        "search_suggestions": "120/min",
+        "search": "60/min",
     },
     # Số proxy đứng trước backend (Nginx khi chạy thật) để lấy đúng IP từ X-Forwarded-For.
     # 0: dùng REMOTE_ADDR, không tin header do client tự gửi
@@ -216,11 +219,34 @@ RECOMMENDER = {
     "CART_LIMIT": 6,
     # Thời hạn bộ nhớ đệm "Dành cho bạn" rec:user:{id}:home (mục 9.2)
     "USER_HOME_CACHE_SECONDS": 3600,
-    # Tìm kiếm
+    # Tìm kiếm (mục 8). Ngưỡng tính trên Cosine gốc: sách vào kết quả nếu tên sách/tác giả chứa
+    # nguyên cụm từ khóa, hoặc Cosine ≥ max(SEARCH_MIN_RELEVANCE, SEARCH_RELATIVE_RELEVANCE × Cosine
+    # cao nhất). Điểm xếp hạng = Cosine + điểm cộng khớp tên + trọng số cá nhân hóa × điểm Hybrid
     "SEARCH_MIN_RELEVANCE": 0.05,
+    "SEARCH_RELATIVE_RELEVANCE": 0.3,
+    "SEARCH_PHRASE_MATCH_BONUS": 0.5,
+    "SEARCH_EXACT_MATCH_BONUS": 0.5,
     "SEARCH_FALLBACK_RELEVANCE": 0.02,
+    "SEARCH_FALLBACK_LIMIT": 12,
     "SEARCH_PERSONALIZATION_WEIGHT": 0.1,
+    # "Có phải bạn muốn tìm": điểm fuzz.ratio tối thiểu, độ dài từ khóa (bỏ dấu) tối thiểu
     "FUZZY_THRESHOLD": 80,
+    "FUZZY_MIN_LENGTH": 4,
+    "SEARCH_MAX_KEYWORD_LENGTH": 100,
+    # Trạng thái 2 (đang nhập): số gợi ý mỗi loại, độ dài từ khóa tối thiểu
+    "SEARCH_SUGGEST_MIN_LENGTH": 2,
+    "SEARCH_SUGGEST_LIMITS": {"books": 5, "authors": 3, "categories": 3},
+    # Trạng thái 1 (ô trống): từ khóa gần đây, từ khóa phổ biến, sách gợi ý
+    "SEARCH_RECENT_KEYWORDS": 5,
+    "SEARCH_POPULAR_KEYWORDS": 8,
+    "SEARCH_POPULAR_DAYS": 7,
+    # Từ khóa phổ biến cần ít nhất ngần này khách hàng khác nhau (chống một người đẩy từ khóa)
+    "SEARCH_POPULAR_MIN_USERS": 2,
+    "SEARCH_POPULAR_KEYWORDS_CACHE_SECONDS": 600,
+    "SEARCH_HOME_BOOKS": 4,
+    # "Có thể bạn cũng thích": sách tương tự với SEARCH_SEED_RESULTS kết quả đầu
+    "SEARCH_SEED_RESULTS": 3,
+    "SEARCH_RECOMMEND_LIMIT": 6,
     # Huấn luyện
     "DAILY_TRAINING_TIME": "02:00",
     "TFIDF_DEBOUNCE_SECONDS": 300,

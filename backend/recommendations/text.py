@@ -43,6 +43,15 @@ def normalize_text(
     return text
 
 
+def split_words(text: str | None) -> list[str]:
+    """Tách âm tiết giữ nguyên dấu và chữ hoa (NFC, bỏ dấu câu).
+
+    Cùng cách tách với `normalize_text`, nên âm tiết thứ i ở đây ứng với âm tiết thứ i của bản
+    đã chuẩn hóa: dùng để lấy lại dạng hiển thị của một cụm đã so khớp ("Harry Potter").
+    """
+    return _NON_WORD.sub(" ", unicodedata.normalize("NFC", text or "")).split()
+
+
 @cache
 def load_stopwords() -> tuple[str, ...]:
     """Danh sách từ dừng (có dấu, đã chuẩn hóa, không trùng), cụm dài trước."""
