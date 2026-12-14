@@ -31,6 +31,7 @@ from catalog.services import recalculate_all_book_stats
 from interactions.models import UserInteraction
 from orders.models import Order, OrderItem
 from orders.services import format_order_code
+from recommendations import training
 from recommendations.services import user_home_cache_key
 from reviews.models import Review
 from search.models import SearchLog
@@ -615,14 +616,25 @@ def generate_simulated_data(
 _OPEN_STATUSES = (Order.Status.PENDING, Order.Status.CONFIRMED, Order.Status.SHIPPING)
 
 
-@transaction.atomic
 def clear_simulated_data() -> dict[str, int]:
     """Xóa dữ liệu của người dùng `is_simulated = TRUE`, đúng thứ tự 04-goi-y.md mục 10.
 
     Lọc theo người dùng (không theo cờ `user_interactions.is_simulated`) để xóa cả hành vi
     người dùng giả tạo qua website. Đơn chưa kết thúc được hoàn tồn kho trước khi xóa.
-    Trả về số dòng đã xóa từng bảng (rỗng nếu không có dữ liệu mô phỏng).
+    Mô hình SVD đang dùng chứa người dùng mô phỏng nên bị ngừng dùng (B19); trong lúc xóa giữ
+    khóa huấn luyện SVD, đang huấn luyện SVD thì ném `training.TrainingRunningError`.
+    Trả về số dòng đã xóa từng bảng, kèm `restocked_books`, `disabled_svd_models` (rỗng nếu
+    không có dữ liệu mô phỏng).
     """
+    training.acquire_locks([training.SVD])
+    try:
+        return _clear_simulated_data()
+    finally:
+        training.release_lock(training.SVD, training.LOCK_PLACEHOLDER)
+
+
+@transaction.atomic
+def _clear_simulated_data() -> dict[str, int]:
     # Thứ tự khóa users → orders → books như các nghiệp vụ khác
     user_ids = list(
         User.objects.select_for_update()
@@ -661,6 +673,7 @@ def clear_simulated_data() -> dict[str, int]:
     }
     deleted["users"] = User.objects.filter(pk__in=user_ids).delete()[1].get(User._meta.label, 0)
     deleted["restocked_books"] = len(book_ids)
+    deleted["disabled_svd_models"] = training.invalidate_svd_model()
 
     recalculate_all_book_stats()
     keys = [user_home_cache_key(user_id) for user_id in user_ids]

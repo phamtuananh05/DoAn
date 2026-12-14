@@ -261,12 +261,18 @@ Trước B18, `GET /api/books?q=` cung cấp tìm kiếm đơn giản (`unaccent
 | TF-IDF, SVD | Quản trị viên bấm **"Huấn luyện lại ngay"** trong trang quản trị (UC25) | Tác vụ Celery |
 
 - Nút "Huấn luyện lại ngay" dùng để demo: chạy ngay, trang quản trị hiển thị trạng thái (`running` / `success` / `failed`), thời gian chạy và các chỉ số của lần huấn luyện.
-- Không cho chạy hai lần huấn luyện cùng loại cùng lúc. Nếu đang có lần chạy `running`, nút bị vô hiệu hóa.
-- Lần chạy `running` quá **30 phút** được coi là bị treo: đánh dấu `failed` và không còn chặn lần huấn luyện mới.
-- Mỗi lần huấn luyện ghi một dòng cho **mỗi loại mô hình** vào `model_training_runs` (huấn luyện `all` tạo hai dòng `tfidf` và `svd`).
-- Thay đổi sách được báo qua `recommendations/services.py::on_book_content_changed(book_id)`. Ở B09 hàm này để rỗng; B19 nối vào tác vụ Celery (gộp thay đổi trong 5 phút).
+- Giờ chạy hằng ngày lấy từ biến môi trường `RECOMMENDER_DAILY_TRAINING_TIME` (giờ Việt Nam, dạng `HH:MM`, mặc định `02:00`); chỉ đổi khi cần thử Celery Beat với giờ gần. Mỗi lần chạy định kỳ huấn luyện TF-IDF rồi SVD, loại đang chạy thì bỏ qua, một loại lỗi không chặn loại kia.
+- Không cho chạy hai lần huấn luyện cùng loại cùng lúc. Nếu đang có lần chạy `running`, nút bị vô hiệu hóa và API trả 409 `TRAINING_RUNNING`. Cơ chế (`recommendations/training.py`):
+  - mỗi loại có một khóa Redis `rec:train_lock:{loại}`, lấy bằng thao tác thêm nguyên tử, giá trị là id lần chạy đang giữ, thời hạn bằng ngưỡng treo (30 phút);
+  - ngoài khóa, dòng `running` chưa treo trong `model_training_runs` cũng chặn (ví dụ Redis vừa khởi động lại);
+  - API, tác vụ định kỳ, tác vụ tính lại TF-IDF, lệnh `train_recommender` và `clear_simulated_data` (khóa SVD) đều dùng chung khóa này;
+  - `all` bị chặn cả yêu cầu nếu một trong hai loại đang chạy (không tạo dòng nào).
+- Lần chạy `running` quá **30 phút** (`TRAINING_STALE_MINUTES`) được coi là bị treo (ví dụ worker dừng giữa chừng): đánh dấu `failed` (ghi `error_message`), trả khóa của nó, và không còn chặn lần huấn luyện mới. Việc đánh dấu chạy mỗi khi lấy khóa và khi quản trị viên xem trạng thái, lịch sử. Tác vụ Celery bị dừng khi quá 30 phút; nếu một lần chạy đã bị đánh dấu treo mà sau đó mới xong thì kết quả bị bỏ (không đổi mô hình, xóa file vừa ghi).
+- Mỗi lần huấn luyện ghi một dòng cho **mỗi loại mô hình** vào `model_training_runs` (huấn luyện `all` tạo hai dòng `tfidf` và `svd`). Với nút "Huấn luyện lại ngay", dòng `running` được tạo trong request (để trả `run_ids`), worker huấn luyện trên chính dòng đó.
+- Thay đổi sách được báo qua `recommendations/services.py::on_book_content_changed(book_id)` (sau khi transaction commit). Hàm lên lịch một tác vụ tính lại TF-IDF (`trigger = data_change`) sau `TFIDF_DEBOUNCE_SECONDS` (5 phút) **tính từ thay đổi đầu tiên**; mọi thay đổi trong khoảng đó gộp vào cùng một lần chạy, nên chậm nhất 5 phút là mô hình phản ánh thay đổi. Khi tác vụ chạy mà TF-IDF đang huấn luyện thì lên lịch lại thêm 5 phút. Không gửi được tác vụ (Redis lỗi) thì chỉ ghi log, lần chạy hằng ngày sẽ cập nhật.
+- **Dọn file mô hình cũ:** sau mỗi lần huấn luyện thành công, giữ file của mô hình đang dùng và `ARTIFACTS_KEEP_PREVIOUS` (3) lần thành công gần nhất trước đó, xóa các file `.joblib` khác của loại đó. Mô hình vừa bị thay vẫn còn file nên tiến trình đang đọc đường dẫn cũ vẫn nạp được. Không xóa file tạm và không sửa dòng DB.
 - Mô hình lưu ở `artifacts/<loại>/<thời gian>.joblib`, ghi qua file tạm rồi đổi tên. Hệ thống chỉ chuyển sang mô hình mới khi huấn luyện **thành công**; nếu lỗi thì giữ mô hình cũ.
-- **Mô hình đang dùng** của mỗi loại là dòng `model_training_runs` có `status = success` mới nhất (`artifact_path` tương đối với `artifacts/`). Từ B14, `train_tfidf` đã ghi dòng này (`running` → `success`/`failed`); từ B16, `train_svd` cũng vậy. Lệnh `python manage.py train_recommender --model {tfidf,svd,all}` huấn luyện thủ công (`all`: một loại lỗi không chặn loại kia). B19 bổ sung tác vụ Celery, chặn chạy trùng, xử lý lần chạy treo và API quản trị.
+- **Mô hình đang dùng** của mỗi loại là dòng `model_training_runs` có `status = success` mới nhất (`artifact_path` tương đối với `artifacts/`). Từ B14, `train_tfidf` đã ghi dòng này (`running` → `success`/`failed`); từ B16, `train_svd` cũng vậy. Lệnh `python manage.py train_recommender --model {tfidf,svd,all}` huấn luyện thủ công (`all`: một loại lỗi không chặn loại kia; loại đang chạy thì báo lỗi). B19 bổ sung tác vụ Celery, chặn chạy trùng, xử lý lần chạy treo và API quản trị.
 - Mỗi tiến trình (backend, Celery worker) giữ mô hình trong bộ nhớ. Mỗi lần dùng, tiến trình đọc `artifact_path` của lần thành công mới nhất và nạp lại nếu đường dẫn đổi. **Request không bao giờ huấn luyện**: chưa có mô hình thì dùng phương án dự phòng.
 - `books.updated_at` không dùng để quyết định huấn luyện lại, vì cột này không đổi khi sửa tác giả, thể loại của sách hay đổi tên tác giả, thể loại, NXB. Thay đổi được báo qua `on_book_content_changed`.
 
@@ -328,6 +334,7 @@ Script `python manage.py clear_simulated_data`:
 - Xóa theo `users.is_simulated = TRUE` (kể cả hành vi người dùng giả tạo khi đăng nhập thử trên website), theo thứ tự: `user_interactions`, `reviews`, `order_items`, `orders`, `cart_items`, `wishlists`, `user_preferred_categories`, `search_logs`, rồi đến `users`.
 - Đơn của người dùng giả ở trạng thái `pending`, `confirmed`, `shipping` (chỉ có khi đăng nhập tài khoản giả và đặt hàng thật, đã trừ kho) được **hoàn tồn kho** trước khi xóa.
 - Sau khi xóa, **tính lại** `sold_count`, `avg_rating`, `rating_count` của mọi sách; xóa bộ nhớ đệm `rec:user:{id}:home` của người dùng giả.
+- **Ngừng dùng mô hình SVD** đang có, vì mô hình chứa người dùng giả vừa bị xóa: trong cùng transaction, xóa trống `artifact_path` của mọi dòng `svd` thành công và ghi chú vào `error_message`; xóa bộ nhớ đệm `rec:book:*:similar_cf`. Mô hình đang dùng là dòng thành công có file (mục 9.1), nên `get_svd_model()` trả về rỗng và Hybrid về CB (α = 1) cho đến khi huấn luyện SVD lại thành công. Trong lúc xóa, lệnh giữ khóa huấn luyện SVD; đang huấn luyện SVD thì lệnh từ chối chạy. TF-IDF không bị ảnh hưởng.
 - Không ảnh hưởng dữ liệu của người dùng thật.
 
 ## 11. Đánh giá thuật toán
@@ -379,6 +386,7 @@ Toàn bộ tham số khai báo tập trung trong `settings.RECOMMENDER`:
 | Ô trống (`SEARCH_RECENT_KEYWORDS`, `SEARCH_POPULAR_KEYWORDS`, `SEARCH_HOME_BOOKS`) | 5 từ khóa gần đây, 8 từ khóa phổ biến, 4 sách |
 | Từ khóa phổ biến (`SEARCH_POPULAR_DAYS`, `SEARCH_POPULAR_MIN_USERS`, `SEARCH_POPULAR_KEYWORDS_CACHE_SECONDS`) | 7 ngày, ít nhất 2 khách hàng, đệm 600 giây |
 | *"Có thể bạn cũng thích"* (`SEARCH_SEED_RESULTS`, `SEARCH_RECOMMEND_LIMIT`) | sách tương tự với 3 kết quả đầu; 6 sách |
-| Giờ huấn luyện định kỳ | 02:00 |
-| Thời gian gộp thay đổi sách trước khi tính lại TF-IDF | 5 phút |
-| Thời gian tối đa của một lần huấn luyện trước khi coi là treo | 30 phút |
+| Giờ huấn luyện định kỳ (`DAILY_TRAINING_TIME`, biến môi trường `RECOMMENDER_DAILY_TRAINING_TIME`) | 02:00 (giờ Việt Nam) |
+| Thời gian gộp thay đổi sách trước khi tính lại TF-IDF (`TFIDF_DEBOUNCE_SECONDS`) | 5 phút, tính từ thay đổi đầu tiên |
+| Thời gian tối đa của một lần huấn luyện trước khi coi là treo (`TRAINING_STALE_MINUTES`) | 30 phút |
+| Số bản mô hình cũ giữ lại khi dọn file (`ARTIFACTS_KEEP_PREVIOUS`) | 3 (ngoài mô hình đang dùng) |

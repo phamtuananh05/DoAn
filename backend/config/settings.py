@@ -4,6 +4,8 @@ from datetime import timedelta
 from pathlib import Path
 
 import environ
+from celery.schedules import crontab
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -247,10 +249,37 @@ RECOMMENDER = {
     # "Có thể bạn cũng thích": sách tương tự với SEARCH_SEED_RESULTS kết quả đầu
     "SEARCH_SEED_RESULTS": 3,
     "SEARCH_RECOMMEND_LIMIT": 6,
-    # Huấn luyện
-    "DAILY_TRAINING_TIME": "02:00",
+    # Huấn luyện (mục 9.1). Giờ chạy hằng ngày theo giờ Việt Nam (HH:MM); đổi qua biến môi trường
+    # để thử Celery Beat với giờ gần
+    "DAILY_TRAINING_TIME": env("RECOMMENDER_DAILY_TRAINING_TIME", default="02:00"),
+    # Gộp thay đổi sách trong khoảng này (tính từ thay đổi đầu tiên) thành một lần tính lại TF-IDF
     "TFIDF_DEBOUNCE_SECONDS": 300,
+    # Lần chạy running quá thời gian này bị coi là treo: đánh dấu failed, không còn chặn
     "TRAINING_STALE_MINUTES": 30,
+    # Dọn file mô hình: giữ mô hình đang dùng và ngần này bản thành công gần nhất trước đó
+    "ARTIFACTS_KEEP_PREVIOUS": 3,
+}
+
+
+def _daily_crontab(value: str) -> crontab:
+    """ "HH:MM" → crontab chạy hằng ngày (theo CELERY_TIMEZONE)."""
+    try:
+        hour, minute = (int(part) for part in value.split(":"))
+    except ValueError:
+        hour = minute = -1
+    if not (0 <= hour <= 23 and 0 <= minute <= 59):
+        raise ImproperlyConfigured(
+            f"RECOMMENDER_DAILY_TRAINING_TIME phải có dạng HH:MM, nhận được {value!r}"
+        )
+    return crontab(hour=hour, minute=minute)
+
+
+# Celery Beat: huấn luyện TF-IDF và SVD hằng ngày (04-goi-y.md mục 9.1)
+CELERY_BEAT_SCHEDULE = {
+    "daily-recommender-training": {
+        "task": "recommendations.tasks.scheduled_training_task",
+        "schedule": _daily_crontab(RECOMMENDER["DAILY_TRAINING_TIME"]),
+    },
 }
 
 # ===== Ghi log ra console (docker compose logs) =====

@@ -216,41 +216,52 @@ def save_model(model: TfidfModel) -> str:
     return artifacts.save_artifact(model, MODEL_SUBDIR)
 
 
-def train_tfidf(trigger: str = ModelTrainingRun.Trigger.MANUAL, triggered_by=None):
+def train_tfidf(trigger: str = ModelTrainingRun.Trigger.MANUAL, triggered_by=None, run=None):
     """Huấn luyện TF-IDF và ghi một dòng `model_training_runs` (mục 9.1).
 
+    `run`: dòng `running` đã tạo sẵn (API, tác vụ Celery ở B19); không có thì tạo mới.
     Thành công: dòng `success` kèm `artifact_path`; mô hình mới được dùng ngay và bộ nhớ đệm
     sách tương tự bị xóa. Lỗi: dòng `failed` kèm `error_message`, mô hình cũ giữ nguyên,
-    lỗi được ném lại cho nơi gọi.
+    lỗi được ném lại cho nơi gọi. Dòng đã bị đánh dấu treo trong lúc chạy thì kết quả bị bỏ
+    (không đổi mô hình, xóa file vừa ghi) và trả `run` ở trạng thái `failed`.
     """
-    run = ModelTrainingRun.objects.create(
-        model_type=ModelTrainingRun.ModelType.TFIDF,
-        status=ModelTrainingRun.Status.RUNNING,
-        trigger=trigger,
-        triggered_by=triggered_by,
-    )
+    if run is None:
+        run = ModelTrainingRun.objects.create(
+            model_type=ModelTrainingRun.ModelType.TFIDF,
+            status=ModelTrainingRun.Status.RUNNING,
+            trigger=trigger,
+            triggered_by=triggered_by,
+        )
     started = time.perf_counter()
     try:
         model = build_tfidf_model()
         artifact_path = save_model(model)
     except Exception as exc:
-        run.status = ModelTrainingRun.Status.FAILED
-        run.error_message = str(exc) or exc.__class__.__name__
-        run.finished_at = timezone.now()
-        run.save(update_fields=["status", "error_message", "finished_at"])
+        artifacts.finish_run(
+            run,
+            status=ModelTrainingRun.Status.FAILED,
+            error_message=str(exc) or exc.__class__.__name__,
+            finished_at=timezone.now(),
+        )
         logger.exception("Huấn luyện TF-IDF thất bại (run %s)", run.id)
         raise
 
-    run.status = ModelTrainingRun.Status.SUCCESS
-    run.artifact_path = artifact_path
-    run.num_books = len(model.book_ids)
-    run.metrics = {
-        "vocab_size": len(model.cb_vectorizer.vocabulary_),
-        "search_vocab_size": len(model.search_vectorizer.vocabulary_),
-        "build_seconds": round(time.perf_counter() - started, 3),
-    }
-    run.finished_at = timezone.now()
-    run.save(update_fields=["status", "artifact_path", "num_books", "metrics", "finished_at"])
+    promoted = artifacts.finish_run(
+        run,
+        status=ModelTrainingRun.Status.SUCCESS,
+        artifact_path=artifact_path,
+        num_books=len(model.book_ids),
+        metrics={
+            "vocab_size": len(model.cb_vectorizer.vocabulary_),
+            "search_vocab_size": len(model.search_vectorizer.vocabulary_),
+            "build_seconds": round(time.perf_counter() - started, 3),
+        },
+        finished_at=timezone.now(),
+    )
+    if not promoted:
+        artifacts.delete_artifact(artifact_path)
+        logger.warning("Bỏ kết quả TF-IDF (run %s): lần chạy đã bị đánh dấu treo", run.id)
+        return run
     # Xóa sau khi commit để request khác không dựng lại bộ nhớ đệm từ mô hình cũ
     transaction.on_commit(invalidate_similar_cb_cache)
     return run

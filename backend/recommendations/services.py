@@ -77,8 +77,13 @@ def on_book_content_changed(book_id: int) -> None:
 
     "Nội dung" là các phần ghép vào văn bản TF-IDF (04-goi-y.md mục 3.1): tên sách, mô tả,
     tác giả, thể loại, nhà xuất bản; cùng việc ẩn/hiện (chỉ sách đang hiển thị vào mô hình).
-    B09: hàm để rỗng. B19 nối vào tác vụ Celery tính lại TF-IDF (gộp thay đổi trong 5 phút).
+    Lên lịch tính lại TF-IDF bằng tác vụ Celery, gộp các thay đổi trong `TFIDF_DEBOUNCE_SECONDS`
+    (mục 9.1); không huấn luyện trong request.
     """
+    # Nạp trễ: training nạp tasks (Celery), tránh vòng import với content_based
+    from recommendations import training
+
+    training.schedule_tfidf_retrain()
 
 
 def notify_books_content_changed_on_commit(book_ids) -> None:

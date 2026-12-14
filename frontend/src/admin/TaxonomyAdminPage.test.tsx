@@ -58,6 +58,7 @@ describe('khu quản trị', () => {
       ['Đơn hàng', '/admin/orders'],
       ['Người dùng', '/admin/users'],
       ['Đánh giá', '/admin/reviews'],
+      ['Mô hình gợi ý', '/admin/recommender'],
       ['Tài khoản', '/account'],
       ['Về cửa hàng', '/'],
     ])

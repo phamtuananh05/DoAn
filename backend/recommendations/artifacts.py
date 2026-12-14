@@ -45,6 +45,32 @@ def save_artifact(model, subdir: str) -> str:
     return f"{subdir}/{name}"
 
 
+def finish_run(run, **fields) -> bool:
+    """Kết thúc lần chạy: chỉ cập nhật nếu dòng vẫn đang `running` (B19).
+
+    Dòng đã bị đánh dấu treo (`failed`, xem `training.mark_stale_runs`) thì không cập nhật và trả
+    False: kết quả của tác vụ chạy quá giờ không được dùng. Thành công thì gán lại các trường vào
+    đối tượng `run`; không thì nạp lại `run` từ DB.
+    """
+    updated = ModelTrainingRun.objects.filter(
+        pk=run.pk, status=ModelTrainingRun.Status.RUNNING
+    ).update(**fields)
+    if updated:
+        for name, value in fields.items():
+            setattr(run, name, value)
+        return True
+    run.refresh_from_db()
+    return False
+
+
+def delete_artifact(path: str) -> None:
+    """Xóa file mô hình (đường dẫn tương đối ARTIFACTS_DIR); không có thì bỏ qua."""
+    root = artifacts_root()
+    full_path = (root / path).resolve()
+    if full_path.is_relative_to(root):
+        full_path.unlink(missing_ok=True)
+
+
 def current_run(model_type: str):
     """Lần huấn luyện thành công mới nhất (có file mô hình) của loại `model_type`, hoặc None."""
     return (

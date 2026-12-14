@@ -16,3 +16,6 @@ export const AdminOrderDetailPage = lazy(() =>
 )
 export const AdminUsersPage = lazy(() => import('./AdminUsersPage').then((m) => ({ default: m.AdminUsersPage })))
 export const AdminReviewsPage = lazy(() => import('./AdminReviewsPage').then((m) => ({ default: m.AdminReviewsPage })))
+export const AdminRecommenderPage = lazy(() =>
+  import('./AdminRecommenderPage').then((m) => ({ default: m.AdminRecommenderPage })),
+)

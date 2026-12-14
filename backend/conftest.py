@@ -32,3 +32,23 @@ def _disable_throttle(request, monkeypatch):
     """Tắt giới hạn tần suất mặc định; test đánh dấu @pytest.mark.throttle thì bật lại."""
     if request.node.get_closest_marker("throttle") is None:
         monkeypatch.setattr(SimpleRateThrottle, "allow_request", lambda self, req, view: True)
+
+
+@pytest.fixture(autouse=True)
+def _celery_eager():
+    """Tác vụ Celery chạy đồng bộ trong test, không gửi vào broker Redis đang chạy."""
+    from config.celery import app
+
+    old = (app.conf.task_always_eager, app.conf.task_eager_propagates)
+    app.conf.task_always_eager = True
+    app.conf.task_eager_propagates = True
+    yield
+    app.conf.task_always_eager, app.conf.task_eager_propagates = old
+
+
+@pytest.fixture(autouse=True)
+def _no_tfidf_debounce(request, monkeypatch):
+    """Sửa sách trong test không lên lịch tính lại TF-IDF; test đánh dấu @pytest.mark.debounce
+    thì dùng hàm thật."""
+    if request.node.get_closest_marker("debounce") is None:
+        monkeypatch.setattr("recommendations.training.schedule_tfidf_retrain", lambda: False)

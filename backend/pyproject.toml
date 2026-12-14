@@ -12,6 +12,7 @@ python_files = ["test_*.py"]
 pythonpath = ["."]
 markers = [
     "throttle: bật giới hạn tần suất (mặc định tắt trong test)",
+    "debounce: bật lên lịch tính lại TF-IDF khi sách thay đổi (mặc định tắt trong test)",
 ]
 
 [tool.coverage.run]

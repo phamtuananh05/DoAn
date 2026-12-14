@@ -1,19 +1,18 @@
 """Huấn luyện mô hình gợi ý ngay (04-goi-y.md mục 9.1): tfidf, svd hoặc all (cả hai).
 
 `all` ghi hai dòng `model_training_runs`; một loại lỗi không chặn loại còn lại, lệnh báo lỗi
-sau cùng nếu có loại thất bại. B19 bổ sung tác vụ Celery, chặn chạy trùng.
+sau cùng nếu có loại thất bại. Dùng chung khóa với tác vụ Celery và API quản trị: loại đang
+chạy thì báo lỗi, không huấn luyện trùng (B19).
 """
 
 from django.core.management.base import BaseCommand, CommandError
 
-from recommendations.collaborative import train_svd
-from recommendations.content_based import train_tfidf
+from recommendations import training
 from recommendations.models import ModelTrainingRun
 
-MODEL_ALL = "all"
-TFIDF = ModelTrainingRun.ModelType.TFIDF
-SVD = ModelTrainingRun.ModelType.SVD
-TRAINERS = {TFIDF: train_tfidf, SVD: train_svd}
+MODEL_ALL = training.MODEL_ALL
+TFIDF = training.TFIDF
+SVD = training.SVD
 
 
 class Command(BaseCommand):
@@ -28,16 +27,12 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
-        model_types = [TFIDF, SVD] if options["model"] == MODEL_ALL else [options["model"]]
-        errors = []
-        for model_type in model_types:
-            try:
-                run = TRAINERS[model_type](trigger=ModelTrainingRun.Trigger.MANUAL)
-            except Exception as exc:
-                errors.append(f"Huấn luyện {model_type} thất bại: {exc}")
-                self.stderr.write(errors[-1])
-                continue
+        model_types = training.expand_model_types(options["model"])
+        done, errors = training.train_now(model_types, ModelTrainingRun.Trigger.MANUAL)
+        for run in done:
             self._print_summary(run)
+        for message in errors:
+            self.stderr.write(message)
         if errors:
             raise CommandError(" ".join(errors))
 

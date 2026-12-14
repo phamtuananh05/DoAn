@@ -13,6 +13,7 @@ const NAV_ITEMS: { to: string; label: string; end?: boolean }[] = [
   { to: '/admin/orders', label: 'Đơn hàng' },
   { to: '/admin/users', label: 'Người dùng' },
   { to: '/admin/reviews', label: 'Đánh giá' },
+  { to: '/admin/recommender', label: 'Mô hình gợi ý' },
 ]
 
 const ITEM_CLASSES = 'rounded-control px-3 py-2 whitespace-nowrap'

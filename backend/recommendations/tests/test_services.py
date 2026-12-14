@@ -87,5 +87,11 @@ def test_notify_with_no_books_registers_nothing():
     notify_books_content_changed_on_commit([])
 
 
-def test_on_book_content_changed_is_noop_until_b19():
+def test_on_book_content_changed_schedules_tfidf_retrain(monkeypatch):
+    # B19: báo thay đổi thì lên lịch tính lại TF-IDF (gộp thay đổi), không huấn luyện ngay
+    calls = []
+    monkeypatch.setattr(
+        "recommendations.training.schedule_tfidf_retrain", lambda: calls.append(1) or True
+    )
     assert on_book_content_changed(1) is None
+    assert calls == [1]

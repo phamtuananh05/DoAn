@@ -233,7 +233,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - *Tài liệu:* `04-goi-y.md` mục 8; `03-api.md` mục 4.
   - *Tiêu chí:* "dac nhan tam" tìm được "Đắc Nhân Tâm"; gõ sai chính tả có `did_you_mean`.
 
-- [ ] **B19. Huấn luyện định kỳ và quản lý mô hình**
+- [x] **B19. Huấn luyện định kỳ và quản lý mô hình**
   - Tác vụ Celery huấn luyện; Celery Beat lúc 02:00; nối `on_book_content_changed` vào tác vụ tính lại TF-IDF (gộp trong 5 phút); ghi `model_training_runs` (mỗi loại một dòng); chỉ đổi mô hình khi thành công; lần chạy treo quá 30 phút đánh dấu `failed`.
   - API `/api/admin/recommender/*`; trang quản trị "Mô hình gợi ý" với nút **"Huấn luyện lại ngay"**.
   - *Tài liệu:* `04-goi-y.md` mục 9.1; `03-api.md` mục 10.3.

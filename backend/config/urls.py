@@ -27,6 +27,7 @@ urlpatterns = [
     path("api/admin/", include("accounts.admin_urls")),
     path("api/admin/", include("reviews.admin_urls")),
     path("api/admin/stats/", include("stats.urls")),
+    path("api/admin/recommender/", include("recommendations.admin_urls")),
     path("api/", include(router.urls)),
 ]
 

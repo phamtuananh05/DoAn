@@ -262,70 +262,69 @@ def save_model(model: SvdModel) -> str:
     return artifacts.save_artifact(model, MODEL_SUBDIR)
 
 
-def train_svd(trigger: str = ModelTrainingRun.Trigger.MANUAL, triggered_by=None):
+def train_svd(trigger: str = ModelTrainingRun.Trigger.MANUAL, triggered_by=None, run=None):
     """Huấn luyện SVD và ghi một dòng `model_training_runs` (mục 9.1).
 
+    `run`: dòng `running` đã tạo sẵn (API, tác vụ Celery ở B19); không có thì tạo mới.
     Thành công: dòng `success` kèm `artifact_path`, số người dùng, số sách, số cặp (sau lọc) và
     `metrics`; mô hình mới được dùng ngay, bộ nhớ đệm `similar_cf` bị xóa sau khi commit.
     Lỗi (kể cả chưa đủ dữ liệu): dòng `failed` kèm `error_message`, mô hình cũ giữ nguyên, lỗi
-    được ném lại cho nơi gọi.
+    được ném lại cho nơi gọi. Dòng đã bị đánh dấu treo trong lúc chạy thì kết quả bị bỏ (không
+    đổi mô hình, xóa file vừa ghi) và trả `run` ở trạng thái `failed`.
 
     `metrics.rmse_train` là RMSE trên **chính tập huấn luyện** (mức khớp dữ liệu), không phải kết
     quả đánh giá; đánh giá trên tập kiểm tra ở `evaluate_recommender` (B21).
     """
-    run = ModelTrainingRun.objects.create(
-        model_type=ModelTrainingRun.ModelType.SVD,
-        status=ModelTrainingRun.Status.RUNNING,
-        trigger=trigger,
-        triggered_by=triggered_by,
-    )
+    if run is None:
+        run = ModelTrainingRun.objects.create(
+            model_type=ModelTrainingRun.ModelType.SVD,
+            status=ModelTrainingRun.Status.RUNNING,
+            trigger=trigger,
+            triggered_by=triggered_by,
+        )
     started = time.perf_counter()
     try:
         model, matrix, fit_seconds = build_svd_model()
         artifact_path = save_model(model)
     except Exception as exc:
-        run.status = ModelTrainingRun.Status.FAILED
-        run.error_message = str(exc) or exc.__class__.__name__
-        run.finished_at = timezone.now()
-        fields = ["status", "error_message", "finished_at"]
+        fields = {
+            "status": ModelTrainingRun.Status.FAILED,
+            "error_message": str(exc) or exc.__class__.__name__,
+            "finished_at": timezone.now(),
+        }
         if isinstance(exc, InsufficientDataError):
             m = exc.matrix
-            run.num_users, run.num_books, run.num_interactions = (
-                m.num_users,
-                m.num_books,
-                m.num_pairs,
+            fields.update(
+                num_users=m.num_users,
+                num_books=m.num_books,
+                num_interactions=m.num_pairs,
+                metrics=m.summary(),
             )
-            run.metrics = m.summary()
-            fields += ["num_users", "num_books", "num_interactions", "metrics"]
             logger.warning("Bỏ qua huấn luyện SVD (run %s): %s", run.id, exc)
         else:
             logger.exception("Huấn luyện SVD thất bại (run %s)", run.id)
-        run.save(update_fields=fields)
+        artifacts.finish_run(run, **fields)
         raise
 
-    run.status = ModelTrainingRun.Status.SUCCESS
-    run.artifact_path = artifact_path
-    run.num_users = matrix.num_users
-    run.num_books = matrix.num_books
-    run.num_interactions = matrix.num_pairs
-    run.metrics = {
-        **matrix.summary(),
-        "rmse_train": round(rmse_on_pairs(model, matrix.pairs), 4),
-        "fit_seconds": round(fit_seconds, 3),
-        "build_seconds": round(time.perf_counter() - started, 3),
-    }
-    run.finished_at = timezone.now()
-    run.save(
-        update_fields=[
-            "status",
-            "artifact_path",
-            "num_users",
-            "num_books",
-            "num_interactions",
-            "metrics",
-            "finished_at",
-        ]
+    promoted = artifacts.finish_run(
+        run,
+        status=ModelTrainingRun.Status.SUCCESS,
+        artifact_path=artifact_path,
+        num_users=matrix.num_users,
+        num_books=matrix.num_books,
+        num_interactions=matrix.num_pairs,
+        metrics={
+            **matrix.summary(),
+            "rmse_train": round(rmse_on_pairs(model, matrix.pairs), 4),
+            "fit_seconds": round(fit_seconds, 3),
+            "build_seconds": round(time.perf_counter() - started, 3),
+        },
+        finished_at=timezone.now(),
     )
+    if not promoted:
+        artifacts.delete_artifact(artifact_path)
+        logger.warning("Bỏ kết quả SVD (run %s): lần chạy đã bị đánh dấu treo", run.id)
+        return run
     # Xóa sau khi commit để request khác không dựng lại bộ nhớ đệm từ mô hình cũ
     transaction.on_commit(invalidate_similar_cf_cache)
     return run

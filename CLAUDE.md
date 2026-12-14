@@ -93,6 +93,7 @@ Logic nghiệp vụ đặt trong `services.py` của từng app, không viết d
 docker compose up -d
 docker compose logs -f backend
 docker compose restart celery_worker celery_beat   # sau khi sửa code task Celery
+docker compose up -d --no-deps --force-recreate celery_worker celery_beat   # sau khi sửa .env (ví dụ RECOMMENDER_DAILY_TRAINING_TIME); --no-deps để không khởi động lại db, redis
 docker compose exec frontend npm install           # khi thêm package frontend (node_modules nằm trong named volume)
 docker compose build backend celery_worker celery_beat && docker compose up -d   # sau khi sửa requirements*.txt
 docker compose down -v && docker compose up -d     # làm mới toàn bộ (xóa cả DB, media, artifacts)

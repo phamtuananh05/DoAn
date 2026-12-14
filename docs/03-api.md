@@ -588,7 +588,45 @@ Chuyển đổi không hợp lệ trả 400 với `code = INVALID_STATUS_TRANSIT
 | GET | `/api/admin/recommender/runs` | Lịch sử huấn luyện (`model_training_runs`), lọc `?model_type=` | UC25 |
 | POST | `/api/admin/recommender/train` | **"Huấn luyện lại ngay"** (`model_type`: `all` / `tfidf` / `svd`). Trả 202 kèm `run_ids: [..]` (mỗi loại mô hình một dòng `model_training_runs`; `all` tạo hai dòng). Trả 409 `TRAINING_RUNNING` nếu đang có lần chạy cùng loại | UC25 |
 
-Trang quản trị gọi lại `/api/admin/recommender/status` mỗi vài giây khi đang có lần huấn luyện chạy, để cập nhật trạng thái.
+Không giới hạn tần suất bấm nút: khóa chạy trùng (409) đã chặn huấn luyện trùng.
+
+**Một lần huấn luyện** (dòng `model_training_runs`, dùng trong `status` và `runs`):
+
+```json
+{
+  "id": 12, "model_type": "svd", "status": "success", "trigger": "manual",
+  "triggered_by": {"id": 1, "email": "admin@bookstore.local", "full_name": "Quản trị viên"},
+  "num_users": 300, "num_books": 161, "num_interactions": 10136,
+  "metrics": {"density": 0.2099, "rmse_train": 1.1448, "fit_seconds": 0.05, "build_seconds": 0.34},
+  "artifact_path": "svd/20261214T112529254301.joblib", "error_message": "",
+  "started_at": "...", "finished_at": "...", "duration_seconds": 0.36
+}
+```
+
+`triggered_by` là `null` khi chạy định kỳ hoặc do sách thay đổi; `duration_seconds` là `null` khi đang chạy.
+
+**`GET /api/admin/recommender/status`:**
+
+```json
+{
+  "models": {
+    "tfidf": {"current": {...}, "latest": {...}, "is_running": false},
+    "svd": {"current": null, "latest": {...}, "is_running": true}
+  },
+  "data": {"num_customers": 301, "num_active_books": 161, "num_interactions": 52000},
+  "is_running": true
+}
+```
+
+- `current`: mô hình đang dùng (lần thành công mới nhất còn file); `null` thì gợi ý dùng phương án dự phòng.
+- `latest`: lần chạy mới nhất của loại đó (bất kỳ trạng thái).
+- `data`: số liệu hiện tại trong DB (khách hàng, sách đang bán, dòng `user_interactions`), không phải số liệu của mô hình.
+
+**`GET /api/admin/recommender/runs`:** phân trang chuẩn (mục 1.4), mới nhất trước; `model_type` sai trả 400 `VALIDATION_ERROR`.
+
+**`POST /api/admin/recommender/train`:** body `{"model_type": "all"}`. 409 `TRAINING_RUNNING` kèm `details.model_types` (các loại đang chạy), ví dụ `"message": "Đang có lần huấn luyện SVD chạy, vui lòng đợi hoàn tất."`. Không gửi được tác vụ Celery thì 503 `INTERNAL_ERROR`, các dòng vừa tạo chuyển `failed`.
+
+Trang quản trị gọi lại `/api/admin/recommender/status` mỗi 3 giây khi đang có lần huấn luyện chạy, để cập nhật trạng thái.
 
 Lần huấn luyện ở trạng thái `running` quá 30 phút (`settings.RECOMMENDER`) được coi là bị treo: đánh dấu `failed` (ghi `error_message`) và không còn chặn lần huấn luyện mới.
 
