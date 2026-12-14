@@ -62,14 +62,7 @@ Tên sách và tác giả của các mục còn lại tôi khá chắc chắn. P
 
 ### 1. Nhà xuất bản: còn chờ tra
 
-**a) Còn ghi tên công ty sách thay vì NXB** (31 sách, vi phạm quy ước ở mục "Sửa nhà xuất bản" bên dưới):
-
-| Đang ghi | Sách |
-|---|---|
-| Nhã Nam (24) | Totto-chan: Cô Bé Bên Cửa Sổ; Chuyện Con Mèo Dạy Hải Âu Bay; Rừng Na Uy; Kafka Bên Bờ Biển; Biên Niên Ký Chim Vặn Dây Cót; Trăm Năm Cô Đơn; Tình Yêu Thời Thổ Tả; Ký Sự Về Một Cái Chết Được Báo Trước; Giết Con Chim Nhại; 1984; Trại Súc Vật; Người Đua Diều; Ngàn Mặt Trời Rực Rỡ; Đại Gia Gatsby; Bắt Trẻ Đồng Xanh; Điều Kỳ Diệu Của Tiệm Tạp Hóa Namiya; Phía Sau Nghi Can X; Bạch Dạ Hành; Ác Ý; Sự Im Lặng Của Bầy Cừu; Tuổi Trẻ Đáng Giá Bao Nhiêu; Dám Bị Ghét; Dám Hạnh Phúc; Vũ Trụ |
-| Bách Việt (3) | Mật Mã Da Vinci; Thiên Thần Và Ác Quỷ; Hỏa Ngục |
-| Thái Hà Books (3) | Không Diệt Không Sinh Đừng Sợ Hãi; An Lạc Từng Bước Chân; Giận |
-| Alpha Books (1) | Trí Tuệ Xúc Cảm |
+**a) Tên công ty sách thay vì NXB:** đã xử lý hết (xem mục "Hoàn tất nhà xuất bản" bên dưới).
 
 **b) Đã ghi NXB nhưng chưa xác minh:**
 
@@ -128,6 +121,48 @@ Các thay đổi dưới đây lấy theo **kết quả người dùng tự tra 
 | Phi Lý Trí | Alpha Books | NXB Lao Động |
 | Trí Tuệ Cảm Xúc (đổi **tên sách**) | Trí Tuệ Cảm Xúc | **Trí Tuệ Xúc Cảm** (đúng tên trên bìa bản Alpha Books; NXB vẫn chờ tra) |
 
-Chuẩn hóa viết hoa: `NXB Tổng hợp TP.HCM` → `NXB Tổng Hợp TP.HCM` (12 sách), `NXB Khoa học Xã hội` → `NXB Khoa Học Xã Hội`. Danh sách còn chờ tra: mục 1 của "DANH SÁCH CẦN NGƯỜI DÙNG KIỂM TRA LẠI".
+Chuẩn hóa viết hoa: `NXB Tổng hợp TP.HCM` → `NXB Tổng Hợp TP.HCM` (12 sách), `NXB Khoa học Xã hội` → `NXB Khoa Học Xã Hội`. Danh sách còn chờ tra lúc đó: mục 1 của "DANH SÁCH CẦN NGƯỜI DÙNG KIỂM TRA LẠI".
 
 **Làm mới DB phát triển:** `docker compose down -v`, `up -d`, `migrate`, `import_books data/books.csv` (161 sách mới, 0 lỗi, 0 cảnh báo), `create_admin`, tạo lại tài khoản khách thử (tài khoản khách thử lấy từ DEMO_CUSTOMER_* trong .env). DB sau khi làm mới: 161 sách, 10 thể loại, 107 tác giả, 17 nhà xuất bản. Đăng nhập khách thử qua `/api/auth/login` trả 200. `down -v` xóa cả volume `node_modules` của frontend nên đã chạy lại `npm install`.
+
+### Hoàn tất nhà xuất bản
+
+31 sách còn ghi tên công ty sách (Nhã Nam, Bách Việt, Thái Hà Books, Alpha Books) được đổi sang nhà xuất bản theo **kết quả người dùng tự tra trên Fahasa/Tiki**. Những cuốn có nhiều ấn bản (của nhiều NXB, hoặc tái bản với NXB khác) được chọn **một ấn bản đại diện**. Tên sách giữ nguyên.
+
+| Sách | Trước | Sau |
+|---|---|---|
+| Totto-chan: Cô Bé Bên Cửa Sổ | Nhã Nam | NXB Văn Học |
+| Chuyện Con Mèo Dạy Hải Âu Bay | Nhã Nam | NXB Hội Nhà Văn |
+| Rừng Na Uy | Nhã Nam | NXB Hội Nhà Văn |
+| Kafka Bên Bờ Biển | Nhã Nam | NXB Văn Học |
+| Biên Niên Ký Chim Vặn Dây Cót | Nhã Nam | NXB Hội Nhà Văn |
+| Trăm Năm Cô Đơn | Nhã Nam | NXB Văn Học |
+| Tình Yêu Thời Thổ Tả | Nhã Nam | NXB Văn Học |
+| Ký Sự Về Một Cái Chết Được Báo Trước | Nhã Nam | NXB Văn Học |
+| Giết Con Chim Nhại | Nhã Nam | NXB Hội Nhà Văn |
+| 1984 | Nhã Nam | NXB Tri Thức |
+| Trại Súc Vật | Nhã Nam | NXB Tri Thức |
+| Người Đua Diều | Nhã Nam | NXB Hội Nhà Văn |
+| Ngàn Mặt Trời Rực Rỡ | Nhã Nam | NXB Văn Học |
+| Đại Gia Gatsby | Nhã Nam | NXB Hội Nhà Văn |
+| Bắt Trẻ Đồng Xanh | Nhã Nam | NXB Văn Học |
+| Điều Kỳ Diệu Của Tiệm Tạp Hóa Namiya | Nhã Nam | NXB Hội Nhà Văn |
+| Phía Sau Nghi Can X | Nhã Nam | NXB Hội Nhà Văn |
+| Bạch Dạ Hành | Nhã Nam | NXB Hội Nhà Văn |
+| Ác Ý | Nhã Nam | NXB Hồng Đức |
+| Mật Mã Da Vinci | Bách Việt | NXB Văn Hóa - Thông Tin |
+| Thiên Thần Và Ác Quỷ | Bách Việt | NXB Văn Hóa - Thông Tin |
+| Hỏa Ngục | Bách Việt | NXB Thời Đại |
+| Sự Im Lặng Của Bầy Cừu | Nhã Nam | NXB Hội Nhà Văn |
+| Tuổi Trẻ Đáng Giá Bao Nhiêu | Nhã Nam | NXB Hội Nhà Văn |
+| Không Diệt Không Sinh Đừng Sợ Hãi | Thái Hà Books | NXB Thế Giới |
+| An Lạc Từng Bước Chân | Thái Hà Books | NXB Công Thương |
+| Giận | Thái Hà Books | NXB Hồng Đức |
+| Trí Tuệ Xúc Cảm | Alpha Books | NXB Công Thương |
+| Dám Bị Ghét | Nhã Nam | NXB Lao Động |
+| Dám Hạnh Phúc | Nhã Nam | NXB Dân Trí |
+| Vũ Trụ | Nhã Nam | NXB Thế Giới |
+
+- **Kiểm tra:** mọi giá trị cột `publisher` đều bắt đầu bằng `NXB `, không còn tên công ty sách. Có 17 NXB, nhiều nhất là NXB Văn Học (43), NXB Trẻ (42), NXB Hội Nhà Văn (19).
+- **Nhập lại** (không làm mới DB): `import_books data/books.csv` cho kết quả 0 sách mới, 161 cập nhật, 0 lỗi, 0 cảnh báo.
+- **Xóa NXB không còn sách** trong DB phát triển: Bách Việt, Nhã Nam, Alpha Books, Thái Hà Books. DB còn 161 sách, 17 nhà xuất bản, khớp với CSV.
