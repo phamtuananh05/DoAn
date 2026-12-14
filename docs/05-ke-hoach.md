@@ -251,6 +251,11 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
 - [ ] **B21. Đánh giá thuật toán**
   - Lệnh `evaluate_recommender`: RMSE, Precision@10, Recall@10 cho Popularity, CB, CF, Hybrid.
   - Xuất bảng CSV và biểu đồ PNG vào `reports/`.
+  - Tinh chỉnh siêu tham số SVD (`n_factors`, `reg_all`, `n_epochs`, `lr_all`) bằng `GridSearchCV`:
+    - kiểm định chéo **chỉ** trên tập huấn luyện 80%;
+    - báo cáo cả tham số mặc định và tham số đã chỉnh.
+
+    Lý do: B16 cho thấy SVD mặc định quá khớp (`rmse_train` 1,14, RMSE kiểm tra thử 1,52) và chưa tốt hơn mô hình chỉ có độ lệch (1,508).
   - *Tài liệu:* `04-goi-y.md` mục 11.
   - *Tiêu chí:* có bảng so sánh 4 phương pháp dùng được cho Chương 3.
 
