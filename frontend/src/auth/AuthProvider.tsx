@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { login as apiLogin, logout as apiLogout } from '../api/auth'
 import { onAuthEvent, type AuthEvent } from '../api/authEvents'
+import { invalidateRecommendations } from '../recommendations/cache'
 import type { LoginPayload, User } from '../types/auth'
 import { runAfterLogin } from './afterLogin'
 import { AuthContext, type AuthContextValue, type AuthStatus } from './AuthContext'
@@ -27,6 +28,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () =>
       onAuthEvent((event) => {
         sessionVersion.current += 1
+        invalidateRecommendations('all')
         setState({ ...GUEST, notice: event })
       }),
     [],
@@ -45,6 +47,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     sessionVersion.current += 1
     // Chờ gộp giỏ, chuyển thể loại xong mới báo đã đăng nhập để các trang đọc dữ liệu mới
     await runAfterLogin(user)
+    // Gợi ý đã lưu thuộc phiên trước: bỏ hết
+    invalidateRecommendations('all')
     setState({ status: 'authenticated', user, notice: null })
     return user
   }, [])
@@ -56,6 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // Phía trình duyệt vẫn đăng xuất (token đã bị xóa trong apiLogout)
     }
+    invalidateRecommendations('all')
     setState(GUEST)
   }, [])
 

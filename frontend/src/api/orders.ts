@@ -1,5 +1,6 @@
 import type { Paginated } from '../types/api'
 import type { CheckoutSummary, OrderDetail, OrderListItem, OrderStatus, PlaceOrderPayload } from '../types/order'
+import { invalidateRecommendations } from '../recommendations/cache'
 import { apiClient } from './client'
 
 // Đặt hàng và đơn hàng của khách hàng (03-api.md mục 7)
@@ -13,6 +14,8 @@ export async function getCheckoutSummary(): Promise<CheckoutSummary> {
 // Đặt hàng từ giỏ hàng (COD); lỗi: CART_EMPTY, BOOK_UNAVAILABLE, OUT_OF_STOCK, VALIDATION_ERROR
 export async function placeOrder(payload: PlaceOrderPayload): Promise<OrderDetail> {
   const response = await apiClient.post<OrderDetail>('/orders', payload)
+  // Sách vừa mua bị loại ở mọi danh sách gợi ý
+  invalidateRecommendations('all')
   return response.data
 }
 
@@ -35,5 +38,7 @@ export async function getOrder(code: string): Promise<OrderDetail> {
 // Chỉ hủy được đơn `pending` (BR09); trạng thái khác trả 400 CANNOT_CANCEL
 export async function cancelOrder(code: string): Promise<OrderDetail> {
   const response = await apiClient.post<OrderDetail>(`/orders/${encodeURIComponent(code)}/cancel`)
+  // Hủy đơn có thể xóa hành vi `purchase`: sách lại được gợi ý
+  invalidateRecommendations('all')
   return response.data
 }

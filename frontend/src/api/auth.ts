@@ -8,6 +8,7 @@ import type {
   RegisterPayload,
   User,
 } from '../types/auth'
+import { invalidateRecommendations } from '../recommendations/cache'
 import { apiClient, LOGIN_URL, refreshAccessToken } from './client'
 import { clearAccessToken, setAccessToken } from './tokenStore'
 
@@ -63,5 +64,6 @@ export async function putPreferredCategories(categoryIds: number[]): Promise<Cat
   const response = await apiClient.put<CategoryBrief[]>('/me/preferred-categories', {
     category_ids: categoryIds,
   })
+  invalidateRecommendations('user')
   return response.data
 }

@@ -4,6 +4,7 @@ import { getCategories } from '../api/catalog'
 import { useAuth } from '../hooks/useAuth'
 import { useAsync } from '../hooks/useAsync'
 import { getGuestPreferences, setGuestPreferences } from '../lib/guestStorage'
+import { invalidateRecommendations } from '../recommendations/cache'
 import { CheckIcon } from './icons'
 import { Button } from './ui/Button'
 import { Modal } from './ui/Modal'
@@ -31,6 +32,7 @@ export function CategoryChooser() {
 
   function answer(categoryIds: number[]) {
     setGuestPreferences({ category_ids: categoryIds, answered: true })
+    invalidateRecommendations('user')
     setPending(false)
   }
 

@@ -8,7 +8,9 @@ import type {
   PublisherBrief,
 } from '../types/catalog'
 import type { Review } from '../types/review'
+import { invalidateRecommendations } from '../recommendations/cache'
 import { apiClient } from './client'
+import { getAccessToken } from './tokenStore'
 
 export async function getCategories(): Promise<CategoryBrief[]> {
   const response = await apiClient.get<CategoryBrief[]>('/categories')
@@ -46,9 +48,12 @@ export async function getBooksByIds(ids: number[]): Promise<BookSummary[]> {
   return response.data.results
 }
 
-// Chi tiết sách; khách hàng đã đăng nhập thì server ghi hành vi `view`
+// Chi tiết sách; khách hàng đã đăng nhập thì server ghi hành vi `view`.
+// Client không biết đây có phải lượt xem đầu tiên (lượt duy nhất làm đổi gợi ý) nên luôn xóa
+// bộ nhớ đệm gợi ý nhóm người dùng; khách vãng lai không có hành vi nên không cần.
 export async function getBook(slug: string): Promise<BookDetail> {
   const response = await apiClient.get<BookDetail>(`/books/${encodeURIComponent(slug)}`)
+  if (getAccessToken()) invalidateRecommendations('user')
   return response.data
 }
 
