@@ -64,18 +64,7 @@ Tên sách và tác giả của các mục còn lại tôi khá chắc chắn. P
 
 **a) Tên công ty sách thay vì NXB:** đã xử lý hết (xem mục "Hoàn tất nhà xuất bản" bên dưới).
 
-**b) Đã ghi NXB nhưng chưa xác minh:**
-
-| Sách | Đang ghi |
-|---|---|
-| Quốc Gia Khởi Nghiệp | NXB Thế Giới |
-| Tâm Lý Học Về Tiền | NXB Dân Trí |
-| Nhà Đầu Tư Thông Minh | NXB Thế Giới |
-| 7 Thói Quen Hiệu Quả | NXB Tổng Hợp TP.HCM |
-| Nghĩ Giàu Và Làm Giàu; Người Giàu Có Nhất Thành Babylon; Bí Mật Tư Duy Triệu Phú | NXB Tổng Hợp TP.HCM |
-| Homo Deus: Lược Sử Tương Lai; 21 Bài Học Cho Thế Kỷ 21; Súng, Vi Trùng Và Thép | NXB Thế Giới |
-| Bến Không Chồng | NXB Hội Nhà Văn |
-| Veronika Quyết Chết; Bên Bờ Sông Piedra Tôi Ngồi Khóc | NXB Hội Nhà Văn |
+**b) NXB chưa xác minh:** đã xử lý hết (xem mục "Xác minh 13 sách còn lại" bên dưới).
 
 ### 2. Nhà xuất bản: các sách kinh điển có nhiều ấn bản
 
@@ -166,3 +155,17 @@ Chuẩn hóa viết hoa: `NXB Tổng hợp TP.HCM` → `NXB Tổng Hợp TP.HCM`
 - **Kiểm tra:** mọi giá trị cột `publisher` đều bắt đầu bằng `NXB `, không còn tên công ty sách. Có 17 NXB, nhiều nhất là NXB Văn Học (43), NXB Trẻ (42), NXB Hội Nhà Văn (19).
 - **Nhập lại** (không làm mới DB): `import_books data/books.csv` cho kết quả 0 sách mới, 161 cập nhật, 0 lỗi, 0 cảnh báo.
 - **Xóa NXB không còn sách** trong DB phát triển: Bách Việt, Nhã Nam, Alpha Books, Thái Hà Books. DB còn 161 sách, 17 nhà xuất bản, khớp với CSV.
+
+### Xác minh 13 sách còn lại
+
+Người dùng đã tự tra trên Fahasa/Tiki cả 13 sách trong mục "NXB chưa xác minh":
+
+- **Đổi NXB (2 sách):**
+
+  | Sách | Trước | Sau |
+  |---|---|---|
+  | Bến Không Chồng | NXB Hội Nhà Văn | NXB Trẻ |
+  | Veronika Quyết Chết | NXB Hội Nhà Văn | NXB Phụ Nữ |
+
+- **Giữ nguyên, NXB đúng (11 sách):** Quốc Gia Khởi Nghiệp (NXB Thế Giới); Tâm Lý Học Về Tiền (NXB Dân Trí); Nhà Đầu Tư Thông Minh (NXB Thế Giới); 7 Thói Quen Hiệu Quả, Nghĩ Giàu Và Làm Giàu, Người Giàu Có Nhất Thành Babylon, Bí Mật Tư Duy Triệu Phú (NXB Tổng Hợp TP.HCM); Homo Deus: Lược Sử Tương Lai, 21 Bài Học Cho Thế Kỷ 21, Súng, Vi Trùng Và Thép (NXB Thế Giới); Bên Bờ Sông Piedra Tôi Ngồi Khóc (NXB Hội Nhà Văn).
+- Nhập lại `import_books data/books.csv`: 0 sách mới, 161 cập nhật, 0 lỗi, 0 cảnh báo. Không có NXB nào còn 0 sách.
