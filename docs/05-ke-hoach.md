@@ -178,9 +178,9 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - *Tài liệu:* `01-yeu-cau.md` mục 3.1, 3.2.
   - *Test frontend:* hộp chọn thể loại (lưu, bỏ qua, không hiện lại); chặn khách vãng lai đặt hàng và yêu thích.
   - *Tiêu chí:* đi trọn luồng xem sách → thêm giỏ → đăng nhập → đặt hàng → xem đơn → hủy đơn; hiển thị tốt trên điện thoại.
-  - *Chia bốn phần* (kế hoạch chi tiết và định hướng giao diện chung ở `docs/ke-hoach-B11.md`, giữ đến hết B12): **B11a** (giao diện chung, đăng nhập, đăng ký, hộp chọn thể loại), **B11b** (danh mục, chi tiết sách, đánh giá, thêm giỏ, nút yêu thích), **B11c** (giỏ hàng, thanh toán, đơn hàng), **B11d** (yêu thích, tài khoản, kiểm tra toàn luồng); mỗi phần một nhật ký `nhat-ky/B11x.md`.
+  - *Chia bốn phần* (kế hoạch chi tiết ở `docs/ke-hoach-B11.md`, đã xóa sau B12; định hướng giao diện chung chuyển sang `docs/06-giao-dien.md`): **B11a** (giao diện chung, đăng nhập, đăng ký, hộp chọn thể loại), **B11b** (danh mục, chi tiết sách, đánh giá, thêm giỏ, nút yêu thích), **B11c** (giỏ hàng, thanh toán, đơn hàng), **B11d** (yêu thích, tài khoản, kiểm tra toàn luồng); mỗi phần một nhật ký `nhat-ky/B11x.md`.
 
-- [ ] **B12. Giao diện quản trị**
+- [x] **B12. Giao diện quản trị**
   - Bảng điều khiển thống kê (biểu đồ doanh thu, sách bán chạy, đơn theo trạng thái).
   - Quản lý sách (kèm tải ảnh bìa), thể loại, tác giả, nhà xuất bản, đơn hàng, người dùng, đánh giá.
   - *Tài liệu:* `01-yeu-cau.md` mục 3.3; `03-api.md` mục 10.
@@ -190,7 +190,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - Đổi trạng thái đơn nhận `INVALID_STATUS_TRANSITION` (đơn vừa bị người khác đổi) thì tải lại chi tiết đơn; lấy trạng thái hiện tại từ `details.from`.
   - Không hiển thị nút khóa ở dòng của chính mình (`CANNOT_LOCK_SELF`).
   - *Tiêu chí:* thực hiện được mọi Use Case UC17 – UC24, UC26; chỉ hiển thị nút chuyển trạng thái đơn hợp lệ.
-  - *Chia bốn phần* (kế hoạch chi tiết ở `docs/ke-hoach-B12.md`, xóa khi xong B12): **B12a** (hạ tầng quản trị, tải riêng trang quản trị, thể loại, tác giả, NXB), **B12b** (sách, ảnh bìa, cảnh báo rời trang khi chưa lưu), **B12c** (đơn hàng, người dùng, đánh giá), **B12d** (bảng điều khiển thống kê bằng Recharts, mỗi biểu đồ kèm bảng số liệu; chuyển định hướng giao diện sang `docs/06-giao-dien.md`, xóa `docs/ke-hoach-B11.md`); mỗi phần một nhật ký `nhat-ky/B12x.md`.
+  - *Chia bốn phần* (kế hoạch chi tiết ở `docs/ke-hoach-B12.md`, đã xóa khi xong B12): **B12a** (hạ tầng quản trị, tải riêng trang quản trị, thể loại, tác giả, NXB), **B12b** (sách, ảnh bìa, cảnh báo rời trang khi chưa lưu), **B12c** (đơn hàng, người dùng, đánh giá), **B12d** (bảng điều khiển thống kê bằng Recharts, mỗi biểu đồ kèm bảng số liệu; chuyển định hướng giao diện sang `docs/06-giao-dien.md`, xóa `docs/ke-hoach-B11.md`); mỗi phần một nhật ký `nhat-ky/B12x.md`.
 
 > ⭐ **Mốc kiểm tra tiến độ:** website bán sách hoạt động đầy đủ, chưa có gợi ý.
 

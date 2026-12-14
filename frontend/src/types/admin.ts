@@ -2,7 +2,7 @@
 
 import type { Role } from './auth'
 import type { AuthorBrief, BookSummary, CategoryBrief, PublisherBrief } from './catalog'
-import type { OrderDetail, OrderListItem } from './order'
+import type { OrderDetail, OrderListItem, OrderStatus } from './order'
 
 // ===== Thể loại, tác giả, nhà xuất bản (mục 10.1) =====
 // book_count đếm cả sách bị ẩn; còn sách thì xóa trả 400 IN_USE
@@ -156,4 +156,50 @@ export interface AdminReviewListParams {
   is_visible?: string
   book?: string
   page?: number
+}
+
+// ===== Thống kê (mục 10.4) =====
+// from, to dạng YYYY-MM-DD theo giờ Việt Nam; gửi cả hai hoặc không gửi (mặc định 30 ngày gần nhất)
+
+export interface StatsRange {
+  from?: string
+  to?: string
+}
+
+export type RevenueGroupBy = 'day' | 'month'
+
+// change_percent = null khi kỳ trước bằng 0 (không chia cho 0): hiển thị "—"
+export interface StatsMetric {
+  value: number
+  previous: number
+  change_percent: number | null
+}
+
+export interface StatsOverview {
+  period: { from: string; to: string }
+  previous_period: { from: string; to: string }
+  revenue: StatsMetric
+  orders: StatsMetric
+  new_customers: StatsMetric
+  // Số sách đang hiển thị hiện tại, không so sánh kỳ trước
+  books: number
+}
+
+// period: YYYY-MM-DD (theo ngày) hoặc YYYY-MM (theo tháng); orders là số đơn hoàn thành
+export interface RevenuePoint {
+  period: string
+  revenue: number
+  orders: number
+}
+
+// Gồm cả sách đã ẩn (is_active = false)
+export interface TopBookStat {
+  book: { id: number; title: string; slug: string; cover_image: string | null; is_active: boolean }
+  quantity: number
+  revenue: number
+}
+
+export interface OrderStatusCount {
+  status: OrderStatus
+  count: number
 }

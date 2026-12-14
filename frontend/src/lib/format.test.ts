@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDate, formatDateTime, formatPrice } from './format'
+import { formatChangePercent, formatCompactPrice, formatDate, formatDateTime, formatPeriod, formatPrice } from './format'
 
 describe('formatPrice', () => {
   it('hiển thị dạng 86.000đ', () => {
@@ -20,5 +20,37 @@ describe('formatDateTime', () => {
 
   it('chuỗi ngày sai thì trả chuỗi rỗng', () => {
     expect(formatDateTime('không phải ngày')).toBe('')
+  })
+})
+
+describe('formatChangePercent', () => {
+  it('dương có dấu +, âm có dấu −, một chữ số thập phân với dấu phẩy', () => {
+    expect(formatChangePercent(50)).toBe('+50,0%')
+    expect(formatChangePercent(-25)).toBe('−25,0%')
+    expect(formatChangePercent(12.34)).toBe('+12,3%')
+    expect(formatChangePercent(0)).toBe('0,0%')
+  })
+
+  it('kỳ trước bằng 0 (null) → "—"', () => {
+    expect(formatChangePercent(null)).toBe('—')
+  })
+})
+
+describe('formatCompactPrice', () => {
+  it('rút gọn cho trục biểu đồ', () => {
+    expect(formatCompactPrice(1_500_000)).toBe('1,5tr')
+    expect(formatCompactPrice(2_000_000)).toBe('2tr')
+    expect(formatCompactPrice(150_000)).toBe('150k')
+    expect(formatCompactPrice(1_200_000_000)).toBe('1,2 tỷ')
+    expect(formatCompactPrice(500)).toBe('500đ')
+    expect(formatCompactPrice(0)).toBe('0đ')
+  })
+})
+
+describe('formatPeriod', () => {
+  it('ngày và tháng của thống kê', () => {
+    expect(formatPeriod('2026-12-01')).toBe('01/12/2026')
+    expect(formatPeriod('2026-12-01', true)).toBe('01/12')
+    expect(formatPeriod('2026-12')).toBe('12/2026')
   })
 })

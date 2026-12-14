@@ -13,6 +13,8 @@ import './admin/AdminHomePage'
 vi.mock('./api/auth')
 vi.mock('./api/cart')
 vi.mock('./api/catalog')
+// Bảng điều khiển ở /admin gọi API thống kê
+vi.mock('./api/admin/stats')
 
 beforeEach(() => {
   resetBootstrapSession()

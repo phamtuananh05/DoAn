@@ -9,6 +9,10 @@ configure({ asyncUtilTimeout: 3000 })
 // jsdom chưa có window.scrollTo (chỉ in "Not implemented"); các trang danh sách gọi khi đổi trang
 window.scrollTo = () => {}
 
+// Không giả ResizeObserver: jsdom không có nên ResponsiveContainer của Recharts giữ kích thước ban đầu,
+// không vẽ biểu đồ và không cảnh báo. Có ResizeObserver thì Recharts đo được 0 và in cảnh báo.
+// Test bảng điều khiển chỉ kiểm tra chế độ Bảng, không kiểm tra hình SVG.
+
 // Dọn DOM và localStorage sau mỗi test để các test độc lập với nhau
 afterEach(() => {
   cleanup()

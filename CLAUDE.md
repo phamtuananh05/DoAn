@@ -16,6 +16,7 @@
 | `docs/03-api.md` | Quy ước API, xác thực bằng cookie `httpOnly`, toàn bộ endpoint | Làm API, frontend |
 | `docs/04-goi-y.md` | Thuật toán, trọng số, ngưỡng, bộ nhớ đệm, huấn luyện, đánh giá | Giai đoạn gợi ý |
 | `docs/05-ke-hoach.md` | Các bước B01–B23, tài liệu tham chiếu, tiêu chí hoàn thành | **Mỗi lần bắt đầu làm việc** |
+| `docs/06-giao-dien.md` | Định hướng giao diện, token màu/phông/bo góc, thành phần dùng chung, biểu đồ | Làm frontend |
 
 Tài liệu thiết kế là nguồn chính xác nhất. Nếu code và tài liệu khác nhau, làm theo tài liệu hoặc hỏi lại.
 
@@ -166,7 +167,7 @@ Các quy tắc dưới đây dễ làm sai và ảnh hưởng lớn. Luôn kiể
 - Kiểu dữ liệu trả về từ API khai báo trong `src/types/`.
 - Mọi lời gọi API đi qua `src/api/`, không gọi Axios trực tiếp trong component.
 - Giao diện responsive, kiểm tra trên màn hình điện thoại.
-- **Token giao diện:** màu sắc, phông chữ, bo góc khai báo tập trung trong `src/index.css` (khối `@theme` của Tailwind v4) bằng tên theo vai trò (`primary`, `primary-hover`, `primary-soft`, `surface`, `text`, `text-muted`, `price`, `rating`, `border`, `danger`, `success`...; bo góc `rounded-card`, `rounded-control`). Component chỉ dùng các tên này (`bg-primary`, `text-price`, `border-border`...), không dùng trực tiếp tên bảng màu (`emerald-700`, `stone-200`...) hay `rounded-xl`, `rounded-lg`. Đổi giao diện chỉ cần sửa một chỗ. Định hướng giao diện chung: `docs/ke-hoach-B11.md` mục 1.
+- **Token giao diện:** màu sắc, phông chữ, bo góc khai báo tập trung trong `src/index.css` (khối `@theme` của Tailwind v4) bằng tên theo vai trò (`primary`, `primary-hover`, `primary-soft`, `surface`, `text`, `text-muted`, `price`, `rating`, `border`, `danger`, `success`...; bo góc `rounded-card`, `rounded-control`). Component chỉ dùng các tên này (`bg-primary`, `text-price`, `border-border`...), không dùng trực tiếp tên bảng màu (`emerald-700`, `stone-200`...) hay `rounded-xl`, `rounded-lg`. Đổi giao diện chỉ cần sửa một chỗ. Định hướng giao diện chung: `docs/06-giao-dien.md`.
 
 ## Ngoài phạm vi (không làm)
 

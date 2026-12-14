@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /*
- * Token giao diện (docs/ke-hoach-B11.md mục 1). Đây là nơi DUY NHẤT khai báo màu, phông chữ, bo góc.
+ * Token giao diện (docs/06-giao-dien.md). Đây là nơi DUY NHẤT khai báo màu, phông chữ, bo góc.
  * Component chỉ dùng tên theo vai trò: bg-primary, text-price, border-border, rounded-card...
  * Bảng màu mặc định của Tailwind bị tắt (--color-*: initial) nên emerald-700, stone-200... không có tác dụng.
  */
