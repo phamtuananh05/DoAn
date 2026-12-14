@@ -208,7 +208,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - *Tài liệu:* `04-goi-y.md` mục 2, 3.
   - *Tiêu chí:* test sách cùng tác giả, cùng thể loại có điểm tương đồng cao hơn sách khác thể loại.
 
-- [ ] **B15. Popularity và Preference**
+- [x] **B15. Popularity và Preference**
   - Bán chạy, đánh giá cao (Bayesian), gợi ý theo thể loại quan tâm.
   - API `GET /api/recommendations/popular`; `GET /api/recommendations/home` cho khách vãng lai.
   - *Tài liệu:* `04-goi-y.md` mục 6, 7.

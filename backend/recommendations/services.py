@@ -19,6 +19,15 @@ def similar_cb_cache_key(book_id: int) -> str:
     return SIMILAR_CB_CACHE_KEY.format(book_id=book_id)
 
 
+# Khóa bộ nhớ đệm xếp hạng Popularity toàn cục (bestseller, top_rated, combined); hết hạn
+# sau POPULAR_CACHE_SECONDS, không xóa chủ động (mục 9.2)
+POPULAR_CACHE_KEY = "rec:popular:{kind}"
+
+
+def popular_cache_key(kind: str) -> str:
+    return POPULAR_CACHE_KEY.format(kind=kind)
+
+
 def invalidate_similar_cb_cache() -> None:
     """Xóa bộ nhớ đệm sách tương tự (CB) của mọi sách, kể cả sách bị ẩn (mục 9.2)."""
     from catalog.models import Book

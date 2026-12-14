@@ -75,3 +75,17 @@ def interest_scores(user_ids=None) -> list[InterestScore]:
             InterestScore(row["user_id"], row["book_id"], score, row["rating"], row["last_at"])
         )
     return result
+
+
+def min_max(values) -> list[float]:
+    """Chuẩn hóa Min-Max về [0, 1] (quy ước chung 04-goi-y.md mục 5.1).
+
+    Mọi giá trị bằng nhau (max = min) thì gán 1,0 cho tất cả.
+    """
+    values = [float(v) for v in values]
+    if not values:
+        return []
+    low, high = min(values), max(values)
+    if high == low:
+        return [1.0] * len(values)
+    return [(v - low) / (high - low) for v in values]

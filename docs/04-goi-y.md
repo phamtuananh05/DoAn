@@ -163,29 +163,38 @@ score(u, i) = α × CB_norm(u, i) + (1 − α) × CF_norm(u, i)
 
 ## 6. Popularity và Preference
 
+Mọi số liệu tính trên **toàn bộ thời gian** (`books.sold_count`, `avg_rating`, `rating_count`), không xét riêng khoảng gần đây. Chỉ xét sách đang bán (`is_active`). Xếp hạng toàn cục lưu bộ nhớ đệm `rec:popular:*` (mục 9.2); lọc BR15 và giới hạn 3 sách/tác giả chạy mỗi lần đọc.
+
 ### 6.1. Sách bán chạy
 
-Sắp xếp theo `books.sold_count` giảm dần.
+Sắp xếp theo `books.sold_count` giảm dần; bằng nhau thì `id` tăng dần.
 
 ### 6.2. Sách đánh giá cao (Bayesian Average)
 
-Để sách chỉ có 1 đánh giá 5 sao không vượt sách có 100 đánh giá 4,8 sao:
+Để sách chỉ có 1 đánh giá 5 sao không vượt sách có nhiều đánh giá 4,6–4,8 sao:
 
 ```
 điểm = (C × m + rating_count × avg_rating) / (C + rating_count)
 ```
 
-`m` là điểm trung bình toàn hệ thống, `C = 5`.
+- `C = 5` (`BAYESIAN_C`).
+- `m` là điểm trung bình toàn hệ thống: trung bình **mọi đánh giá đang hiển thị** của sách đang bán, tức `Σ(avg_rating × rating_count) / Σ rating_count`. Chưa có đánh giá nào thì `m = 0`.
+- Danh sách *"Đánh giá cao"* chỉ gồm sách có `rating_count > 0` (sách chưa có đánh giá có điểm bằng `m`, có thể đứng trên sách bị chê). Thiếu thì bổ sung sách bán chạy (BR16).
+- Bằng điểm thì `rating_count` giảm dần, rồi `id` tăng dần.
 
-### 6.3. Gợi ý theo thể loại quan tâm
-
-Sách thuộc các thể loại đã chọn, xếp theo:
+### 6.3. Điểm phổ biến kết hợp và gợi ý theo thể loại quan tâm
 
 ```
-điểm phổ biến = 0,5 × chuẩn hóa(sold_count) + 0,5 × chuẩn hóa(điểm Bayesian)
+điểm phổ biến = 0,5 × chuẩn hóa(log(1 + sold_count)) + 0,5 × chuẩn hóa(điểm Bayesian)
 ```
 
-"Chuẩn hóa" là Min-Max về [0, 1] trên tập sách đang xét (các sách thuộc thể loại đã chọn, sau khi lọc BR15), theo quy ước ở mục 5.1.
+- "Chuẩn hóa" là Min-Max về [0, 1] theo quy ước ở mục 5.1. Trọng số lấy từ `POPULARITY_WEIGHTS`.
+- **Dùng `log(1 + sold_count)` thay vì `sold_count`:** số lượng bán lệch mạnh (vài sách bán vượt trội, dữ liệu mô phỏng theo Zipf ở mục 10 và thực tế cũng vậy). Min-Max trực tiếp trên `sold_count` dồn hầu hết sách về gần 0, khi đó điểm kết hợp gần như chỉ còn theo đánh giá. Ví dụ một sách bán 1.000 cuốn, sách bán 20 cuốn có thành phần bán chạy 0,02 nếu chuẩn hóa trực tiếp, 0,44 nếu qua `log(1 + x)`. Danh sách *"Bán chạy"* (mục 6.1) vẫn xếp theo `sold_count` gốc.
+- Bằng điểm thì `sold_count` giảm dần, rồi `id` tăng dần.
+
+**Preference** (khách vãng lai, khách mới): sách thuộc ít nhất một thể loại đã chọn, xếp theo điểm phổ biến; Min-Max tính trên **tập sách đang xét** (các sách thuộc thể loại đã chọn, sau khi lọc BR15: đang bán, còn hàng, chưa mua). Vì tập này phụ thuộc người dùng nên Preference được tính mỗi lần gọi, không lưu bộ nhớ đệm.
+
+**Popularity** của *"Dành cho bạn"* (khách chưa chọn thể loại, hoặc Preference không đủ sách) dùng cùng điểm phổ biến trên mọi sách đang bán còn hàng, đúng BR16 "bán chạy và đánh giá cao"; cuối cùng bổ sung sách bán chạy.
 
 ## 7. Gợi ý theo vị trí hiển thị
 
@@ -246,7 +255,7 @@ Trước B18, `GET /api/books?q=` cung cấp tìm kiếm đơn giản (`unaccent
 | `rec:user:{id}:home` | Danh sách *"Dành cho bạn"* | 1 giờ; xóa khi người dùng mua, đánh giá, yêu thích hoặc đổi thể loại quan tâm |
 | `rec:book:{id}:similar_cb` | Sách tương tự (CB): xếp hạng chưa lọc theo người dùng, kèm đường dẫn mô hình | Không hết hạn; xóa khi huấn luyện lại TF-IDF. Đường dẫn mô hình khác mô hình đang dùng thì tính lại |
 | `rec:book:{id}:similar_cf` | Sách tương tự (CF) | Khi huấn luyện lại SVD |
-| `rec:popular:*` | Bán chạy, đánh giá cao | 10 phút |
+| `rec:popular:{bestseller,top_rated,combined}` | Thứ tự toàn bộ sách đang bán theo bán chạy, đánh giá cao, điểm phổ biến kết hợp (chưa lọc theo người dùng) | 10 phút (`POPULAR_CACHE_SECONDS`); không xóa chủ động khi đơn hoàn thành, đánh giá thay đổi hay sửa sách, vì sách ẩn, hết hàng, đã mua đã được lọc lại khi đọc |
 | `search:popular_keywords` | Từ khóa phổ biến | 10 phút |
 
 Việc xóa bộ nhớ đệm khi người dùng có hành vi mới giúp phần CB phản ánh hành vi gần như tức thời, dù SVD chỉ cập nhật hằng ngày.
@@ -329,6 +338,9 @@ Toàn bộ tham số khai báo tập trung trong `settings.RECOMMENDER`:
 | Số ứng viên mỗi phương pháp | 100 |
 | Số sách tối đa cùng tác giả | 3 |
 | Hằng số Bayesian `C` | 5 |
+| Trọng số điểm phổ biến kết hợp (`POPULARITY_WEIGHTS`) | bán chạy 0,5 (qua `log(1 + x)`), Bayesian 0,5 (mục 6.3) |
+| Thời hạn bộ nhớ đệm Popularity (`POPULAR_CACHE_SECONDS`) | 600 giây |
+| Số sách *"Dành cho bạn"* / *"Bán chạy"*, *"Đánh giá cao"* (`HOME_LIMIT`, `POPULAR_LIMIT`) | 12 / 12 (mục 7) |
 | Ngưỡng liên quan tìm kiếm | 0,05 (dự phòng 0,02) |
 | Hệ số cá nhân hóa kết quả tìm kiếm | 0,1 |
 | Ngưỡng RapidFuzz | 80 |

@@ -194,7 +194,14 @@ RECOMMENDER = {
     "HYBRID_THRESHOLDS": (5, 20),
     "CANDIDATES_PER_METHOD": 100,
     "MAX_BOOKS_PER_AUTHOR": 3,
+    # Popularity, Preference (mục 6, 7)
     "BAYESIAN_C": 5,
+    # Điểm kết hợp: w_sold × minmax(log1p(sold_count)) + w_rating × minmax(Bayesian)
+    "POPULARITY_WEIGHTS": {"sold": 0.5, "rating": 0.5},
+    "POPULAR_CACHE_SECONDS": 600,
+    # Số sách hiển thị ở "Dành cho bạn" và "Bán chạy"/"Đánh giá cao"
+    "HOME_LIMIT": 12,
+    "POPULAR_LIMIT": 12,
     # Tìm kiếm
     "SEARCH_MIN_RELEVANCE": 0.05,
     "SEARCH_FALLBACK_RELEVANCE": 0.02,

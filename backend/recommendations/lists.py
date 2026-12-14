@@ -1,4 +1,6 @@
-"""Danh sách gợi ý theo vị trí hiển thị (04-goi-y.md mục 7). B14: "Sách tương tự".
+"""Danh sách gợi ý theo vị trí hiển thị (04-goi-y.md mục 7).
+
+B14: "Sách tương tự". B15: "Bán chạy", "Đánh giá cao", "Dành cho bạn" (Preference → Popularity).
 
 Mọi danh sách trả kèm `source` là phương pháp thực tế đã dùng (03-api.md mục 9) và không bao
 giờ rỗng khi còn sách hợp lệ (BR16).
@@ -7,13 +9,14 @@ giờ rỗng khi còn sách hợp lệ (BR16).
 from django.conf import settings
 from django.core.cache import cache
 
-from catalog.models import Book
+from catalog.models import Book, Category
 from catalog.services import book_list_queryset
-from recommendations import content_based
+from recommendations import content_based, popularity
 from recommendations.filters import filter_recommendable
 from recommendations.services import similar_cb_cache_key
 
 SOURCE_CB = "cb"
+SOURCE_PREFERENCE = "preference"
 SOURCE_POPULARITY = "popularity"
 
 
@@ -21,15 +24,6 @@ def books_in_order(book_ids: list[int]) -> list[Book]:
     """Sách đang hiển thị theo đúng thứ tự `book_ids`, kèm tác giả cho BookListSerializer."""
     by_id = {b.id: b for b in book_list_queryset().filter(id__in=book_ids)}
     return [by_id[i] for i in book_ids if i in by_id]
-
-
-def bestseller_ids(limit: int) -> list[int]:
-    """Sách bán chạy đang bán còn hàng (dự phòng tạm; B15 thay bằng service Popularity)."""
-    return list(
-        Book.objects.filter(is_active=True, stock__gt=0)
-        .order_by("-sold_count", "id")
-        .values_list("id", flat=True)[:limit]
-    )
 
 
 def _cached_similar_ids(book_id: int, model) -> list[int]:
@@ -52,7 +46,7 @@ def similar_books(book: Book, user=None) -> tuple[str, list[Book]]:
 
     Lọc mỗi lần đọc: sách đang xem, bị ẩn, hết hàng, đã mua (khách hàng), tối đa
     `MAX_BOOKS_PER_AUTHOR` sách mỗi tác giả. Thiếu thì xét tiếp toàn bộ sách trong mô hình,
-    rồi bổ sung sách bán chạy.
+    rồi bổ sung sách bán chạy (Popularity).
     """
     rec = settings.RECOMMENDER
     limit = rec["SIMILAR_BOOKS_LIMIT"]
@@ -72,6 +66,55 @@ def similar_books(book: Book, user=None) -> tuple[str, list[Book]]:
 
     source = SOURCE_CB if ids else SOURCE_POPULARITY
     if len(ids) < limit:
-        fallback = bestseller_ids(rec["CANDIDATES_PER_METHOD"])
-        ids = filter_recommendable(ids + [i for i in fallback if i not in ids], **filter_args)
+        ids = _fill(ids, popularity.ranked_ids(popularity.BESTSELLER), **filter_args)
+    return source, books_in_order(ids)
+
+
+def _fill(ids: list[int], fallback: list[int], **filter_args) -> list[int]:
+    """Bổ sung sách từ bước dự phòng vào cuối danh sách, giữ nguyên phần đã có."""
+    return filter_recommendable(ids + [i for i in fallback if i not in ids], **filter_args)
+
+
+def popular_books(kind: str, user=None) -> tuple[str, list[Book]]:
+    """ "Bán chạy" (`bestseller`) hoặc "Đánh giá cao" (`top_rated`), mục 6.1, 6.2.
+
+    "Đánh giá cao" chỉ gồm sách có đánh giá; thiếu thì bổ sung sách bán chạy (BR16).
+    """
+    filter_args = {"limit": settings.RECOMMENDER["POPULAR_LIMIT"], "user": user}
+    ids = filter_recommendable(popularity.ranked_ids(kind), **filter_args)
+    if kind != popularity.BESTSELLER and len(ids) < filter_args["limit"]:
+        ids = _fill(ids, popularity.ranked_ids(popularity.BESTSELLER), **filter_args)
+    return SOURCE_POPULARITY, books_in_order(ids)
+
+
+def preferred_category_ids(user, requested_ids) -> list[int]:
+    """Thể loại quan tâm dùng cho Preference.
+
+    Khách hàng: thể loại đã lưu trong tài khoản, bỏ qua tham số. Khách vãng lai (và quản trị
+    viên): `requested_ids` lấy từ trình duyệt; id không còn tồn tại (thể loại đã bị xóa) bị bỏ qua.
+    """
+    if user is not None and user.is_authenticated and not user.is_admin:
+        return list(user.preferred_categories.order_by("id").values_list("id", flat=True))
+    if not requested_ids:
+        return []
+    return list(
+        Category.objects.filter(id__in=requested_ids).order_by("id").values_list("id", flat=True)
+    )
+
+
+def home_books(user=None, requested_category_ids=None) -> tuple[str, list[Book]]:
+    """ "Dành cho bạn" cho khách vãng lai và khách mới (mục 7): Preference → Popularity.
+
+    Popularity ở đây là điểm kết hợp bán chạy + đánh giá cao (BR16), cuối cùng là sách bán chạy.
+    B15: khách hàng đã có tương tác tạm dùng chuỗi này; B17 thay bằng Hybrid.
+    `source` là bước đầu tiên trả được sách (03-api.md mục 9).
+    """
+    filter_args = {"limit": settings.RECOMMENDER["HOME_LIMIT"], "user": user}
+    category_ids = preferred_category_ids(user, requested_category_ids)
+    ids = filter_recommendable(popularity.preference_ids(category_ids, user), **filter_args)
+    source = SOURCE_PREFERENCE if ids else SOURCE_POPULARITY
+    for kind in (popularity.COMBINED, popularity.BESTSELLER):
+        if len(ids) >= filter_args["limit"]:
+            break
+        ids = _fill(ids, popularity.ranked_ids(kind), **filter_args)
     return source, books_in_order(ids)

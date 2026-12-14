@@ -71,6 +71,10 @@ def test_recommender_params():
     assert rec["CANDIDATES_PER_METHOD"] == 100
     assert rec["MAX_BOOKS_PER_AUTHOR"] == 3
     assert rec["BAYESIAN_C"] == 5
+    assert rec["POPULARITY_WEIGHTS"] == {"sold": 0.5, "rating": 0.5}
+    assert rec["POPULAR_CACHE_SECONDS"] == 600
+    assert rec["HOME_LIMIT"] == 12
+    assert rec["POPULAR_LIMIT"] == 12
     assert rec["SEARCH_MIN_RELEVANCE"] == 0.05
     assert rec["SEARCH_FALLBACK_RELEVANCE"] == 0.02
     assert rec["SEARCH_PERSONALIZATION_WEIGHT"] == 0.1
