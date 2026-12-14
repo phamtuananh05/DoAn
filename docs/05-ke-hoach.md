@@ -79,7 +79,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - Tạo toàn bộ models theo `02-database.md`, đúng ràng buộc, chỉ mục và bảng `on_delete` (mục 6). `User` kế thừa `AbstractBaseUser`, đăng nhập bằng email, có `is_simulated`. `orders.shipping_fee` không có giá trị mặc định.
   - Đặt `AUTH_USER_MODEL = "accounts.User"` và thêm `rest_framework_simplejwt.token_blacklist` vào `INSTALLED_APPS` **trước** lần `migrate` đầu tiên (DB phát triển chưa được migrate ở B01–B02).
   - Tiền trả về API dạng **số nguyên** (`86000`, không phải `86000.0` hay `"86000"`): tạo một serializer field dùng chung cho mọi trường tiền (`price`, `unit_price`, `shipping_fee`, `subtotal`, `total`…), dùng từ B04 trở đi.
-  - File mẫu `data/books.sample.csv` (khoảng 20 sách, đúng định dạng dưới đây) để chạy thử lệnh nhập. File `data/books.csv` thật do người dùng bổ sung trước B03.
+  - File dữ liệu sách `data/books.csv` (đúng định dạng dưới đây).
   - Lệnh `python manage.py import_books data/books.csv`: nhập sách, tự tạo tác giả, thể loại, nhà xuất bản nếu chưa có; tạo `slug`. Chạy lại nhiều lần không tạo sách trùng (nhận diện theo `title` + tác giả đầu tiên, nếu đã có thì cập nhật).
   - **Định dạng `data/books.csv`** (UTF-8, có dòng tiêu đề, phân cách bằng dấu phẩy):
 
@@ -100,7 +100,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - Lệnh `python manage.py create_admin`: tạo tài khoản quản trị từ biến môi trường.
   - *Tài liệu:* `02-database.md`.
   - Test dùng fixture/factory riêng, **không** phụ thuộc file CSV (test lệnh nhập dùng file CSV tạm tạo trong test).
-  - *Tiêu chí:* migrate thành công; nhập được toàn bộ `books.sample.csv` (và `books.csv` khi đã có); test các ràng buộc UNIQUE và quy tắc xóa.
+  - *Tiêu chí:* migrate thành công; nhập được toàn bộ `data/books.csv`; test các ràng buộc UNIQUE và quy tắc xóa.
 
 - [x] **B04. API tài khoản**
   - Đăng ký (kèm `preferred_category_ids`), đăng nhập, refresh, đăng xuất (cookie `httpOnly`), thông tin cá nhân, đổi mật khẩu, thể loại quan tâm.
