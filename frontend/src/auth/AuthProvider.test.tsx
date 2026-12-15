@@ -12,6 +12,7 @@ import { resetBootstrapSession } from './bootstrap'
 vi.mock('../api/auth')
 vi.mock('../api/cart')
 vi.mock('../api/catalog')
+vi.mock('../api/recommendations')
 // Bảng điều khiển ở /admin gọi API thống kê
 vi.mock('../api/admin/stats')
 

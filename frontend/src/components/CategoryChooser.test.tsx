@@ -10,6 +10,7 @@ import { makeUser, renderApp } from '../test/utils'
 vi.mock('../api/auth')
 vi.mock('../api/cart')
 vi.mock('../api/catalog')
+vi.mock('../api/recommendations')
 
 const CATEGORIES = [
   { id: 1, name: 'Văn học', slug: 'van-hoc' },

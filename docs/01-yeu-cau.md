@@ -19,7 +19,7 @@ Website bán sách trực tuyến có cơ chế gợi ý sách cá nhân hóa, k
 
 | Mã | Use Case | Mô tả ngắn |
 |---|---|---|
-| UC01 | Chọn thể loại quan tâm | Lần đầu truy cập, chọn thể loại yêu thích hoặc bỏ qua |
+| UC01 | Chọn thể loại quan tâm | Lần đầu truy cập, chọn thể loại yêu thích hoặc bỏ qua; sau đó đổi lại được từ khối *"Dành cho bạn"* ở trang chủ |
 | UC02 | Xem danh sách sách | Lọc theo thể loại, tác giả, nhà xuất bản, khoảng giá; sắp xếp theo mới nhất, giá, bán chạy |
 | UC03 | Tìm kiếm sách | Tìm theo từ khóa, có gợi ý ở 4 trạng thái: chưa nhập, đang nhập, có kết quả, không có kết quả |
 | UC04 | Xem chi tiết sách | Thông tin sách, đánh giá, sách gợi ý liên quan |

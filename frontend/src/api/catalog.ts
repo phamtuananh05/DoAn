@@ -49,6 +49,8 @@ export async function getBooksByIds(ids: number[]): Promise<BookSummary[]> {
 }
 
 // Chi tiết sách; khách hàng đã đăng nhập thì server ghi hành vi `view`.
+// CHỈ dùng cho trang chi tiết sách phía khách (BookDetailPage): khu quản trị dùng getAdminBook,
+// giỏ hàng dùng getBooksByIds, nên lần gọi nào cũng là một lượt xem thật.
 // Client không biết đây có phải lượt xem đầu tiên (lượt duy nhất làm đổi gợi ý) nên luôn xóa
 // bộ nhớ đệm gợi ý nhóm người dùng; khách vãng lai không có hành vi nên không cần.
 export async function getBook(slug: string): Promise<BookDetail> {

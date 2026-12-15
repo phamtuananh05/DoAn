@@ -1,20 +1,58 @@
 import { useCallback } from 'react'
 import { Link } from 'react-router'
-import { getBooks, getCategories } from '../api/catalog'
-import { BookGrid } from '../components/books/BookGrid'
+import { getCategories } from '../api/catalog'
+import { getHomeRecommendations, getPopularRecommendations } from '../api/recommendations'
+import { RecommendationSection } from '../components/recommendations/RecommendationSection'
 import { buttonClasses } from '../components/ui/buttonClasses'
-import { EmptyState } from '../components/ui/states'
 import { useAsync } from '../hooks/useAsync'
 import { useAuth } from '../hooks/useAuth'
+import { useGuestPreferences } from '../hooks/useGuestPreferences'
 
-export const NEW_BOOKS_LIMIT = 10
+// Số khung giữ chỗ khi đang tải một kệ sách (đủ phủ một hàng trên màn hình lớn)
+const SHELF_SKELETONS = 6
 
-// Trang chủ: lời chào, lối tắt thể loại, sách mới. B20 thêm các khối gợi ý.
+const loadBestsellers = () => getPopularRecommendations('bestseller')
+const loadTopRated = () => getPopularRecommendations('top_rated')
+
+// "Dành cho bạn" (04-goi-y.md mục 7): khách hàng nhận Hybrid theo hành vi; khách vãng lai nhận
+// gợi ý theo thể loại quan tâm lưu trên trình duyệt, chưa chọn thì sách phổ biến.
+function ForYouSection() {
+  const { status } = useAuth()
+  const { categoryIds, openChooser } = useGuestPreferences()
+  const isGuest = status === 'guest'
+  // Chỉ khách vãng lai gửi category_ids (khách hàng: server bỏ qua; quản trị viên: không có dữ liệu khách)
+  const idsKey = isGuest ? [...categoryIds].sort((a, b) => a - b).join(',') : ''
+  const load = useCallback(
+    () => getHomeRecommendations(idsKey ? idsKey.split(',').map(Number) : undefined),
+    [idsKey],
+  )
+
+  return (
+    <RecommendationSection
+      headingId="home-for-you"
+      title="Dành cho bạn"
+      cacheKey={`home:${idsKey}`}
+      group="user"
+      load={load}
+      skeletonCount={SHELF_SKELETONS}
+      headerAction={
+        isGuest && (
+          <button
+            type="button"
+            onClick={openChooser}
+            className="min-h-9 rounded-control px-2 text-sm font-medium text-primary hover:bg-primary-soft hover:text-primary-hover"
+          >
+            {idsKey ? 'Đổi thể loại' : 'Chọn thể loại'}
+          </button>
+        )
+      }
+    />
+  )
+}
+
+// Trang chủ: lời chào, lối tắt thể loại, các khối gợi ý
 export function HomePage() {
-  const { status, user } = useAuth()
-  const loadNewBooks = useCallback(() => getBooks({ ordering: '-created_at', page_size: NEW_BOOKS_LIMIT }), [])
-  // Chờ biết đăng nhập hay chưa để request đầu tiên đã có token (giống các trang cá nhân hóa)
-  const newBooks = useAsync(loadNewBooks, { enabled: status !== 'loading' })
+  const { user } = useAuth()
   const categories = useAsync(getCategories)
   const categoryList = categories.data ?? []
 
@@ -50,23 +88,26 @@ export function HomePage() {
         </section>
       )}
 
-      <section aria-labelledby="home-new-books" className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-4">
-          <h2 id="home-new-books" className="text-lg font-semibold text-text">
-            Sách mới
-          </h2>
-          <Link to="/books" className="text-sm font-medium text-primary hover:text-primary-hover">
-            Xem tất cả
-          </Link>
-        </div>
-        <BookGrid
-          books={newBooks.loading ? null : newBooks.data?.results}
-          error={newBooks.error}
-          onRetry={newBooks.reload}
-          skeletonCount={NEW_BOOKS_LIMIT}
-          empty={<EmptyState title="Chưa có sách" description="Nhà sách đang cập nhật sách mới, bạn quay lại sau nhé." />}
-        />
-      </section>
+      <ForYouSection />
+      {/* Bán chạy, đánh giá cao: luôn là Popularity nên không hiện câu mô tả nguồn */}
+      <RecommendationSection
+        headingId="home-bestsellers"
+        title="Bán chạy"
+        cacheKey="popular:bestseller"
+        group="shared"
+        load={loadBestsellers}
+        showSource={false}
+        skeletonCount={SHELF_SKELETONS}
+      />
+      <RecommendationSection
+        headingId="home-top-rated"
+        title="Đánh giá cao"
+        cacheKey="popular:top_rated"
+        group="shared"
+        load={loadTopRated}
+        showSource={false}
+        skeletonCount={SHELF_SKELETONS}
+      />
     </div>
   )
 }

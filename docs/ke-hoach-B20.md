@@ -15,7 +15,7 @@ Tài liệu: `05-ke-hoach.md` B20; `03-api.md` mục 4, 9 (và 1.6); `04-goi-y.m
 - Đã có (B10/B11): hộp `CategoryChooser` (modal lần truy cập đầu, `CustomerLayout`), lưu `localStorage` khóa `bookstore.preferredCategories` (`lib/guestStorage.ts::getGuestPreferences/setGuestPreferences`); chuyển vào tài khoản khi đăng ký (`preferred_category_ids`) và đăng nhập (`auth/afterLogin.ts::transferGuestPreferences`, BR13).
 - Còn thiếu → B20:
   - Gửi `category_ids` từ `localStorage` tới `/api/recommendations/home` và `/api/search/suggestions` (q rỗng) — **chỉ khi `status === 'guest'`**; khách hàng không gửi (server bỏ qua), quản trị viên không gửi (`localStorage` là dữ liệu khách vãng lai) → nhận Popularity.
-  - **Đã chốt:** thêm lối chọn lại. Khối "Dành cho bạn" của khách vãng lai có liên kết "Chọn thể loại quan tâm" (chưa chọn) / "Đổi thể loại" (đã chọn), mở lại `CategoryChooser` với lựa chọn cũ đánh dấu sẵn. Hộp vẫn không tự hiện lại. Lưu xong thì khối "Dành cho bạn" tải lại. Cập nhật UC01 trong `01-yeu-cau.md`.
+  - **Đã chốt:** thêm lối chọn lại. Khối "Dành cho bạn" của khách vãng lai có nút "Chọn thể loại" (chưa chọn) / "Đổi thể loại" (đã chọn), mở lại `CategoryChooser` với lựa chọn cũ đánh dấu sẵn. Hộp vẫn không tự hiện lại. Lưu xong thì khối "Dành cho bạn" tải lại. Cập nhật UC01 trong `01-yeu-cau.md`.
 
 **(b) Thêm sách vào giỏ hàng** — **đã có đầy đủ**, không cần bước con riêng:
 - Giỏ tạm `localStorage` `bookstore.guestCart` (`guestStorage.ts::addGuestCartItem...`), `CartProvider.addToCart` tự chọn giỏ khách/giỏ server, trang giỏ `GuestCart` đọc `GET /api/books?ids=`.
@@ -63,7 +63,7 @@ Các lựa chọn tự quyết (ghi vào nhật ký):
 Kiểu, API, cache + `useRecommendations`, `BookShelf`, `RecommendationSection`, `ErrorBoundary`, `recommendationSource`, nối `invalidateRecommendations` vào các hành vi ở mục 3. Lưu `docs/ke-hoach-B20.md`.
 *Test:* cache trả dữ liệu đã có trong TTL; khóa khác nhau theo người dùng; `invalidate('user')` làm khối nhóm `user` đang hiển thị gọi lại API nhưng khối "Bán chạy"/"Sách tương tự" (nhóm `shared`) **không** gọi lại; `invalidate('all')` (đặt hàng) thì cả hai nhóm gọi lại; `RecommendationSection` đủ 3 trạng thái tải/lỗi (nút Thử lại)/rỗng; lỗi một khối không làm mất nội dung trang.
 
-### B20b — Trang chủ
+### B20b — Trang chủ ✅ (nhật ký `nhat-ky/B20b.md`)
 - "Dành cho bạn" (`/home`, 12 sách, mô tả theo `source`; khách vãng lai gửi `category_ids`), "Bán chạy" (`popular?type=bestseller`), "Đánh giá cao" (`popular?type=top_rated`). Bỏ "Sách mới".
 - Liên kết "Chọn/Đổi thể loại quan tâm" cho khách vãng lai: tách `CategoryChooser` thành phần hộp dùng lại được + trạng thái mở (context nhỏ hoặc prop), đánh dấu sẵn lựa chọn cũ; lưu → `invalidateRecommendations('user')` (theo mục 3).
 - Cập nhật UC01 (`01-yeu-cau.md`).
