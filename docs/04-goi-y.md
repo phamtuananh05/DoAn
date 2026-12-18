@@ -112,7 +112,7 @@ TfidfVectorizer(ngram_range=(1, 2), min_df=1, max_df=0.8, sublinear_tf=True)
 ### 4.1. Mô hình
 
 - Thư viện **Surprise**, thuật toán `SVD`, thang điểm `Reader(rating_scale=(1, 5))`.
-- Tham số khởi đầu: `n_factors=50`, `n_epochs=20`, `lr_all=0.005`, `reg_all=0.02`, `random_state=42` (cố định để huấn luyện tất định). Tinh chỉnh bằng `GridSearchCV` khi đánh giá.
+- Tham số khởi đầu: `n_factors=50`, `n_epochs=20`, `lr_all=0.005`, `reg_all=0.02`, `random_state=42` (cố định để huấn luyện tất định). Tinh chỉnh bằng `GridSearchCV` khi đánh giá (mục 11.4).
 - **Ma trận đầu vào:** điểm mục 2.2 của mọi cặp (người dùng, sách đang bán), gồm cả người dùng thật và người dùng mô phỏng (kể cả tài khoản bị khóa: hành vi đã có vẫn là dữ liệu sở thích). Lọc ở mục 4.3.
 - Kết quả huấn luyện gồm:
   - **Vector người dùng** `p_u` và **vector sách** `q_i`, độ lệch `b_u`, `b_i` và trung bình `μ`.
@@ -339,14 +339,51 @@ Script `python manage.py clear_simulated_data`:
 
 ## 11. Đánh giá thuật toán
 
-Script `python manage.py evaluate_recommender`:
+Script `python manage.py evaluate_recommender [--no-tune] [--output-dir reports/]` (code ở `recommendations/evaluation.py`, ghi file ở `evaluation_report.py`). Lệnh **chỉ đọc DB**: không đổi mô hình đang dùng, không tạo `model_training_runs`, không ghi `artifacts/`. Kết quả tất định (seed cố định).
 
-- **Chia dữ liệu:** với mỗi người dùng, 80% tương tác cũ nhất làm tập huấn luyện, 20% mới nhất làm tập kiểm tra.
-- **Chỉ số:**
-  - **RMSE:** sai số dự đoán điểm của SVD.
-  - **Precision@10, Recall@10:** độ chính xác của danh sách 10 gợi ý. Sách trong tập kiểm tra có điểm ≥ 3 được coi là phù hợp.
-- **So sánh 4 phương pháp:** Popularity (mốc so sánh), CB, CF, Hybrid.
-- Kết quả xuất ra bảng (CSV) và biểu đồ (PNG) trong `reports/` để đưa vào Chương 3.
+### 11.1. Chia dữ liệu theo thời gian
+
+- Sắp xếp **mọi** dòng `user_interactions` theo `(created_at, id)`. Mốc `T` là `created_at` của dòng ở vị trí `floor(n × 0,8)` (`EVAL_TEST_RATIO = 0,2`). Dòng trước `T` là tập huấn luyện, từ `T` trở đi là tập kiểm tra; các dòng cùng thời điểm luôn nằm chung một phía.
+- Một mốc chung cho mọi người dùng (không chia riêng từng người), để không mô hình nào thấy dữ liệu sau `T`, đúng tình huống thực tế: dùng hành vi quá khứ dự đoán hành vi sắp tới.
+- Cắt theo **dòng**, không theo cặp (người dùng, sách): cặp xem trước `T`, mua sau `T` thì điểm huấn luyện chỉ tính lượt xem.
+- **Cặp kiểm tra** chỉ gồm cặp **mới** (không có dòng nào trước `T`); điểm tính theo mục 2.2 từ các dòng sau `T`. Cặp "tiếp diễn" bị loại, vì hệ thống loại sách đã tương tác khỏi ứng viên (mục 5.3) nên không thể là lượt trúng.
+- **Người dùng được đánh giá:** có dòng trong tập huấn luyện và có ít nhất một sách liên quan (mục 11.3) trong tập kiểm tra.
+
+### 11.2. Chống rò rỉ dữ liệu
+
+Mọi thứ học từ hành vi chỉ tính từ tập huấn luyện: điểm quan tâm và số lượt xem, ma trận SVD (lọc 5/5, ngưỡng 50/1.000), hồ sơ CB, số sách `n` để tính α, Popularity (lượt bán từ đơn `completed` có `completed_at < T`; điểm Bayesian và `m` từ đánh giá đang hiển thị có `created_at < T`). **Không** dùng `books.sold_count`, `avg_rating`, `rating_count` (đã gồm dữ liệu sau `T`), bộ nhớ đệm hay mô hình trong `artifacts/`. TF-IDF (nội dung sách) và thể loại quan tâm (chọn khi đăng ký) không phải hành vi nên được dùng; TF-IDF dựng lại trong bộ nhớ.
+
+### 11.3. Danh sách gợi ý và chỉ số
+
+- **Ứng viên:** sách đang bán có trong mô hình TF-IDF, trừ sách người dùng đã tương tác trong tập huấn luyện. Không lọc tồn kho (là trạng thái hiện tại, không phải tại `T`), không giới hạn 3 sách/tác giả: so sánh thuần thuật toán, áp dụng như nhau cho 4 phương pháp.
+- **4 phương pháp, top 10** (bằng điểm thì `id` tăng dần):
+  - Popularity (mốc so sánh): điểm phổ biến kết hợp (mục 6.3) trên số liệu tập huấn luyện;
+  - CB: Cosine(hồ sơ, sách) > 0;
+  - CF: `r̂(u, i)` của SVD; người dùng không có trong mô hình thì danh sách rỗng;
+  - Hybrid: đúng quy trình mục 5.3 (α theo `n`, top 100 CB ∪ top 100 CF, Min-Max, bổ sung CB → Preference → Popularity).
+- **Sách liên quan**, báo cả hai:
+  - **chính:** mọi tương tác mới trong tập kiểm tra (đề cương: "sách người dùng thực sự tương tác ở giai đoạn kiểm tra");
+  - **phụ:** chỉ sách có điểm quan tâm ≥ 3 (`EVAL_RELEVANT_MIN_SCORE`): yêu thích, giỏ, mua, đánh giá ≥ 3 sao.
+- **Precision@10** = số sách trúng / 10 (mẫu số luôn là 10); **Recall@10** = số sách trúng / số sách liên quan; lấy trung bình theo người dùng. Kèm **độ phủ** (tỷ lệ sách khác nhau được gợi ý ít nhất một lần) để tham khảo.
+- Hai nhóm người dùng: (a) mọi người được đánh giá; (b) chỉ người có trong mô hình SVD (so sánh CF công bằng).
+- **RMSE:** trên các cặp kiểm tra mới có cả người dùng và sách trong mô hình SVD; so với hai mốc cùng tập cặp: trung bình toàn cục `μ` và mô hình chỉ có độ lệch (`n_factors = 0`). Ghi kèm RMSE trên tập huấn luyện để thấy mức quá khớp.
+
+### 11.4. Tinh chỉnh SVD
+
+`GridSearchCV` của Surprise trên **ma trận huấn luyện đã lọc** (không đụng tập kiểm tra), đo RMSE, `KFold` 3 lượt xáo trộn với `EVAL_SEED`, lưới `EVAL_SVD_PARAM_GRID` (`n_factors`, `reg_all`, `n_epochs`, `lr_all`). Báo cáo cả tham số mặc định (`SVD_PARAMS`) và tham số tốt nhất: RMSE kiểm định chéo, RMSE kiểm tra, P/R của CF và Hybrid. Lệnh không sửa `SVD_PARAMS`; đổi hay không do người dùng quyết định sau khi xem kết quả.
+
+### 11.5. Đầu ra trong `reports/`
+
+| File | Nội dung |
+|---|---|
+| `evaluation.json` | Mốc chia, số liệu chia, ma trận, tham số, kết quả GridSearch, mọi chỉ số, thời gian chạy |
+| `evaluation_metrics.csv` | Phương pháp × cấu hình SVD × định nghĩa liên quan × nhóm người dùng → P@10, R@10, độ phủ, số người |
+| `evaluation_rmse.csv` | RMSE kiểm tra và huấn luyện của trung bình toàn cục, chỉ có độ lệch, SVD (mặc định, đã chỉnh) |
+| `evaluation_precision_recall.png` | P@10, R@10 nhóm (a), định nghĩa chính |
+| `evaluation_precision_recall_cf_users.png` | P@10, R@10 nhóm (b), định nghĩa chính |
+| `evaluation_rmse.png` | RMSE kiểm tra |
+
+Biểu đồ: font DejaVu Sans (đủ dấu tiếng Việt), dpi 200, giá trị ghi trên đầu cột, số thập phân dùng dấu phẩy. Kết quả chạy trên dữ liệu mô phỏng được commit làm bằng chứng cho Chương 3; kết quả và nhận xét ở `docs/nhat-ky/B21.md`.
 
 ## 12. Tham số cấu hình
 
@@ -390,3 +427,5 @@ Toàn bộ tham số khai báo tập trung trong `settings.RECOMMENDER`:
 | Thời gian gộp thay đổi sách trước khi tính lại TF-IDF (`TFIDF_DEBOUNCE_SECONDS`) | 5 phút, tính từ thay đổi đầu tiên |
 | Thời gian tối đa của một lần huấn luyện trước khi coi là treo (`TRAINING_STALE_MINUTES`) | 30 phút |
 | Số bản mô hình cũ giữ lại khi dọn file (`ARTIFACTS_KEEP_PREVIOUS`) | 3 (ngoài mô hình đang dùng) |
+| Đánh giá: tỷ lệ tập kiểm tra, số gợi ý, ngưỡng liên quan phụ (`EVAL_TEST_RATIO`, `EVAL_K`, `EVAL_RELEVANT_MIN_SCORE`) | 0,2 / 10 / 3 (mục 11) |
+| Tinh chỉnh SVD (`EVAL_CV_FOLDS`, `EVAL_SEED`, `EVAL_SVD_PARAM_GRID`) | 3 lượt, seed 42; `n_factors` 10/20/50/100, `reg_all` 0,02/0,05/0,1/0,2/0,4, `n_epochs` 20/50, `lr_all` 0,001/0,002/0,005/0,01 (160 tổ hợp) |

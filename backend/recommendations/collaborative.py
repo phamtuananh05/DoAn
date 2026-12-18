@@ -107,15 +107,18 @@ def filter_min_counts(
         rounds += 1
 
 
-def build_rating_matrix() -> RatingMatrix:
+def build_rating_matrix(scores=None) -> RatingMatrix:
     """Ma trận điểm cho SVD: sách đang bán, mọi người dùng có hành vi (thật và mô phỏng).
 
     Tài khoản quản trị không có hành vi (không ghi). Tài khoản bị khóa vẫn giữ: hành vi đã có
-    là dữ liệu thật về sở thích.
+    là dữ liệu thật về sở thích. `scores`: điểm quan tâm đã tính sẵn (đánh giá thuật toán dùng
+    điểm trên tập huấn luyện); None thì tính trên toàn bộ hành vi.
     """
     rec = settings.RECOMMENDER
+    if scores is None:
+        scores = interest_scores()
     active = set(Book.objects.filter(is_active=True).values_list("id", flat=True))
-    raw = {(s.user_id, s.book_id): s.score for s in interest_scores() if s.book_id in active}
+    raw = {(s.user_id, s.book_id): s.score for s in scores if s.book_id in active}
     kept, rounds = filter_min_counts(raw, rec["CF_MIN_USER_BOOKS"], rec["CF_MIN_BOOK_USERS"])
     return RatingMatrix(
         pairs=[(u, b, r) for (u, b), r in sorted(kept.items())],
@@ -205,9 +208,12 @@ def _item_similarity(qi: np.ndarray) -> np.ndarray:
     return unit @ unit.T
 
 
-def fit_svd(matrix: RatingMatrix) -> tuple[SvdModel, float]:
-    """Huấn luyện Surprise SVD trên ma trận đã lọc. Trả (mô hình, số giây của bước fit)."""
-    params = dict(settings.RECOMMENDER["SVD_PARAMS"])
+def fit_svd(matrix: RatingMatrix, params: dict | None = None) -> tuple[SvdModel, float]:
+    """Huấn luyện Surprise SVD trên ma trận đã lọc. Trả (mô hình, số giây của bước fit).
+
+    `params` None thì dùng `SVD_PARAMS`; đánh giá thuật toán (B21) truyền tham số đã tinh chỉnh.
+    """
+    params = dict(settings.RECOMMENDER["SVD_PARAMS"] if params is None else params)
     frame = pd.DataFrame(matrix.pairs, columns=["user_id", "book_id", "score"])
     trainset = Dataset.load_from_df(frame, Reader(rating_scale=RATING_SCALE)).build_full_trainset()
     algo = SVD(**params)

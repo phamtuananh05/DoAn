@@ -10,5 +10,7 @@ scikit-learn==1.10.0
 scikit-surprise==1.1.5
 pandas==3.1.2
 rapidfuzz==3.14.7
+# Biểu đồ kết quả đánh giá thuật toán (B21)
+matplotlib==3.11.2
 # Surprise chỉ cài từ wheel dựng sẵn: không có wheel thì báo lỗi, không tự biên dịch (không cần gcc)
 --only-binary=scikit-surprise

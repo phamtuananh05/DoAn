@@ -26,13 +26,16 @@ class InterestScore:
     last_at: datetime
 
 
-def interest_scores(user_ids=None) -> list[InterestScore]:
+def interest_scores(user_ids=None, before=None, since=None) -> list[InterestScore]:
     """Điểm tổng hợp của mọi cặp (người dùng, sách) có tương tác.
 
     - Đã đánh giá: điểm = số sao (phản hồi rõ ràng nhất).
     - Chưa đánh giá: giá trị lớn nhất trong các hành vi; `view` được 2 điểm khi có từ
       `VIEW_REPEAT_THRESHOLD` dòng xem trở lên (đếm trên toàn bộ thời gian), còn lại 1 điểm.
-    `user_ids` None thì tính cho mọi người dùng. Sắp xếp theo (user_id, book_id) cho tất định.
+    `user_ids` None thì tính cho mọi người dùng. `before`/`since` (datetime) chỉ dùng các dòng
+    có `created_at < before` / `created_at >= since`: đánh giá thuật toán (B21) tính điểm riêng
+    trên tập huấn luyện và tập kiểm tra, số lượt xem cũng chỉ đếm trong khoảng đó.
+    Sắp xếp theo (user_id, book_id) cho tất định.
     """
     rec = settings.RECOMMENDER
     points = rec["INTERACTION_SCORES"]
@@ -40,6 +43,10 @@ def interest_scores(user_ids=None) -> list[InterestScore]:
     qs = UserInteraction.objects.all()
     if user_ids is not None:
         qs = qs.filter(user_id__in=list(user_ids))
+    if before is not None:
+        qs = qs.filter(created_at__lt=before)
+    if since is not None:
+        qs = qs.filter(created_at__gte=since)
     rows = (
         qs.values("user_id", "book_id")
         .annotate(

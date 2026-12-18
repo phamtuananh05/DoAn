@@ -1,0 +1,6 @@
+model,model_label,config,rmse_test,rmse_train,pairs
+global_mean,Trung bình toàn cục,none,1.2304,1.5643,1879
+bias_only,Chỉ có độ lệch (mặc định),default,1.2672,1.4863,1879
+svd,SVD (mặc định),default,1.291,1.2059,1879
+bias_only,Chỉ có độ lệch (đã chỉnh),tuned,1.2286,1.5096,1879
+svd,SVD (đã chỉnh),tuned,1.2291,1.4954,1879

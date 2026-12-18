@@ -323,20 +323,21 @@ def similar_book_ids(book_id: int, model: TfidfModel, *, full: bool = False):
 # ===== Hồ sơ người dùng (mục 3.5) =====
 
 
-def user_profile_vector(user, model: TfidfModel):
+def user_profile_vector(user, model: TfidfModel, scores=None):
     """Hồ sơ sở thích: trung bình có trọng số vector các sách đã tương tác + thể loại quan tâm.
 
     - Trọng số sách = điểm quan tâm (mục 2.2); bỏ sách đánh giá dưới `CB_PROFILE_MIN_RATING`.
     - Lấy `CB_PROFILE_RECENT_BOOKS` sách khác nhau có trong mô hình, tương tác gần nhất trước.
     - Mỗi thể loại quan tâm cộng vector tên thể loại với trọng số `CB_PREFERRED_CATEGORY_WEIGHT`.
-    Trả None nếu hồ sơ rỗng.
+    `scores`: điểm quan tâm của người dùng đã tính sẵn (đánh giá thuật toán dùng điểm trên tập
+    huấn luyện); None thì đọc từ DB. Trả None nếu hồ sơ rỗng.
     """
     rec = settings.RECOMMENDER
     min_rating = rec["CB_PROFILE_MIN_RATING"]
+    if scores is None:
+        scores = interest_scores([user.id])
     scores = [
-        s
-        for s in interest_scores([user.id])
-        if s.book_id in model and (s.rating is None or s.rating >= min_rating)
+        s for s in scores if s.book_id in model and (s.rating is None or s.rating >= min_rating)
     ]
     scores.sort(key=lambda s: (s.last_at, s.book_id), reverse=True)
     scores = scores[: rec["CB_PROFILE_RECENT_BOOKS"]]
@@ -364,12 +365,13 @@ def user_profile_vector(user, model: TfidfModel):
     return profile
 
 
-def user_cb_scores(user, model: TfidfModel, candidate_ids=None) -> dict[int, float]:
+def user_cb_scores(user, model: TfidfModel, candidate_ids=None, scores=None) -> dict[int, float]:
     """Điểm CB = Cosine(hồ sơ người dùng, vector sách), chưa lọc, chưa chuẩn hóa.
 
-    `candidate_ids` None thì tính cho mọi sách trong mô hình. Hồ sơ rỗng trả {}.
+    `candidate_ids` None thì tính cho mọi sách trong mô hình; `scores` như `user_profile_vector`.
+    Hồ sơ rỗng trả {}.
     """
-    profile = user_profile_vector(user, model)
+    profile = user_profile_vector(user, model, scores)
     if profile is None:
         return {}
     norm = sparse_linalg.norm(profile)

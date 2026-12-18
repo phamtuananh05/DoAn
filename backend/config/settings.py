@@ -82,6 +82,8 @@ MEDIA_ROOT = BASE_DIR / "media"
 
 # Thư mục lưu mô hình gợi ý đã huấn luyện (Docker volume)
 ARTIFACTS_DIR = BASE_DIR / "artifacts"
+# Kết quả đánh giá thuật toán gợi ý (B21, lệnh evaluate_recommender)
+REPORTS_DIR = BASE_DIR / "reports"
 
 # Redis, Celery
 REDIS_URL = env("REDIS_URL", default="redis://redis:6379/0")
@@ -258,6 +260,20 @@ RECOMMENDER = {
     "TRAINING_STALE_MINUTES": 30,
     # Dọn file mô hình: giữ mô hình đang dùng và ngần này bản thành công gần nhất trước đó
     "ARTIFACTS_KEEP_PREVIOUS": 3,
+    # Đánh giá thuật toán (mục 11): chia theo một mốc thời gian chung, 20% dòng tương tác mới
+    # nhất làm tập kiểm tra; danh sách 10 gợi ý; sách liên quan định nghĩa phụ có điểm ≥ 3
+    "EVAL_TEST_RATIO": 0.2,
+    "EVAL_K": 10,
+    "EVAL_RELEVANT_MIN_SCORE": 3,
+    # Tinh chỉnh SVD bằng GridSearchCV, kiểm định chéo chỉ trên tập huấn luyện
+    "EVAL_CV_FOLDS": 3,
+    "EVAL_SEED": 42,
+    "EVAL_SVD_PARAM_GRID": {
+        "n_factors": [10, 20, 50, 100],
+        "reg_all": [0.02, 0.05, 0.1, 0.2, 0.4],
+        "n_epochs": [20, 50],
+        "lr_all": [0.001, 0.002, 0.005, 0.01],
+    },
 }
 
 

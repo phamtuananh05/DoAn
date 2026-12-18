@@ -84,3 +84,13 @@ def test_recommender_params():
     assert rec["DAILY_TRAINING_TIME"] == "02:00"
     assert rec["TFIDF_DEBOUNCE_SECONDS"] == 300
     assert rec["TRAINING_STALE_MINUTES"] == 30
+    assert rec["EVAL_TEST_RATIO"] == 0.2
+    assert rec["EVAL_K"] == 10
+    assert rec["EVAL_RELEVANT_MIN_SCORE"] == 3
+    assert (rec["EVAL_CV_FOLDS"], rec["EVAL_SEED"]) == (3, 42)
+    assert rec["EVAL_SVD_PARAM_GRID"] == {
+        "n_factors": [10, 20, 50, 100],
+        "reg_all": [0.02, 0.05, 0.1, 0.2, 0.4],
+        "n_epochs": [20, 50],
+        "lr_all": [0.001, 0.002, 0.005, 0.01],
+    }

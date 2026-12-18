@@ -249,7 +249,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
 
 ### Giai đoạn 4. Hoàn thiện
 
-- [ ] **B21. Đánh giá thuật toán**
+- [x] **B21. Đánh giá thuật toán**
   - Lệnh `evaluate_recommender`: RMSE, Precision@10, Recall@10 cho Popularity, CB, CF, Hybrid.
   - Xuất bảng CSV và biểu đồ PNG vào `reports/`.
   - Tinh chỉnh siêu tham số SVD (`n_factors`, `reg_all`, `n_epochs`, `lr_all`) bằng `GridSearchCV`:
