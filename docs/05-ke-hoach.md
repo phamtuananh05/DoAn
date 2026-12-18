@@ -263,7 +263,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - *Bổ sung* (kế hoạch ở `docs/ke-hoach-B21c.md`): **B21c** thử biến thể CF cho top-N (PureSVD điểm 1–5/nhị phân, điểm theo `q_i`) và lưới α của Hybrid, chọn trên tập kiểm định tách từ phần huấn luyện (train'/validation), đánh giá cấu hình đã chọn trên tập kiểm tra một lần; lệnh `evaluate_topn`, `04-goi-y.md` mục 11.6. Nhật ký `nhat-ky/B21c.md`.
   - *Bổ sung* (kế hoạch ở mục B21d của `docs/ke-hoach-B21c.md`, đã xóa sau khi làm): **B21d** áp dụng cấu hình B21c vào hệ thống: điểm CF người dùng – sách ("Dành cho bạn", giỏ hàng, cá nhân hóa tìm kiếm) là PureSVD nhị phân 10 nhân tố (`PURESVD_PARAMS`, huấn luyện cùng lần và cùng file với SVD), α 1,0 / 0,5 / 0,2; *"Người đọc sách này cũng thích"* và RMSE vẫn dùng SVD của Surprise; `evaluate_recommender` đánh giá cấu hình hệ thống (GridSearchCV chỉ cho RMSE); `evaluate_topn` giữ mốc B21c cố định (`EVAL_TOPN_REFERENCE_ALPHA`). Không migration. `04-goi-y.md` mục 4.1, 4.2, 5.2, 11.3–11.6, 12. Nhật ký `nhat-ky/B21d.md`.
 
-- [ ] **B22. Kiểm thử tổng thể**
+- [x] **B22. Kiểm thử tổng thể**
   - Bổ sung test còn thiếu cho các luồng chính; viết `docs/07-kiem-thu.md` gồm các kịch bản kiểm thử và kết quả.
   - *Tiêu chí:* toàn bộ test backend và frontend đạt; có tài liệu kịch bản kiểm thử cho Chương 3.
 

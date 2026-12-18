@@ -25,3 +25,4 @@ celerybeat-schedule*
 .vscode/*
 !.vscode/settings.json
 !.vscode/extensions.json
+frontend/coverage/

@@ -17,6 +17,7 @@
 | `docs/04-goi-y.md` | Thuật toán, trọng số, ngưỡng, bộ nhớ đệm, huấn luyện, đánh giá | Giai đoạn gợi ý |
 | `docs/05-ke-hoach.md` | Các bước B01–B23, tài liệu tham chiếu, tiêu chí hoàn thành | **Mỗi lần bắt đầu làm việc** |
 | `docs/06-giao-dien.md` | Định hướng giao diện, token màu/phông/bo góc, thành phần dùng chung, biểu đồ | Làm frontend |
+| `docs/07-kiem-thu.md` | Kịch bản kiểm thử theo Use Case, kết quả test tự động, độ bao phủ, đồng thời, bảo mật, hiệu năng, đối chiếu tiêu chí đề cương | Thêm tính năng, cập nhật số liệu kiểm thử |
 
 Tài liệu thiết kế là nguồn chính xác nhất. Nếu code và tài liệu khác nhau, làm theo tài liệu hoặc hỏi lại.
 
@@ -109,12 +110,14 @@ docker compose exec backend python manage.py clear_simulated_data
 docker compose exec backend python manage.py train_recommender --model tfidf   # huấn luyện ngay, ghi model_training_runs (tfidf / svd / all)
 docker compose exec backend python manage.py evaluate_recommender   # ghi JSON, CSV, PNG vào reports/; --no-tune bỏ GridSearchCV; chỉ đọc DB
 docker compose exec backend python manage.py evaluate_topn   # B21c: chọn biến thể CF, α trên validation, đánh giá test một lần; ghi reports/topn_*; chỉ đọc DB
+docker compose exec -T backend python manage.py shell < backend/scripts/measure_recommendation_latency.py   # B22: đo thời gian API gợi ý khi có đệm; chỉ đọc DB
 docker compose exec backend python manage.py setup_demo
 
 # Kiểm thử
 docker compose exec backend pytest
 docker compose exec backend pytest --cov --cov-report=term-missing:skip-covered   # đo độ bao phủ test
 docker compose exec frontend npm run test
+docker compose exec frontend npm run test:coverage   # đo độ bao phủ frontend (@vitest/coverage-v8)
 docker compose exec frontend npm run lint
 docker compose exec frontend npm run typecheck
 
