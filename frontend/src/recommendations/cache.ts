@@ -57,6 +57,20 @@ export function invalidateRecommendations(scope: InvalidateScope): void {
 }
 
 /**
+ * Xóa riêng các khóa khớp `match` (nhận khóa đầy đủ đang lưu), không tăng phiên bản nhóm nên các khối
+ * đang hiển thị không tải lại. Ví dụ: khách hàng vừa tìm kiếm thì bỏ gợi ý ô tìm kiếm rỗng
+ * (`recent_keywords` đã cũ), "Dành cho bạn" vẫn giữ nguyên.
+ */
+export function forgetCachedRecommendations(match: (key: string) => boolean): void {
+  for (const key of entries.keys()) {
+    if (match(key)) entries.delete(key)
+  }
+  for (const key of inflight.keys()) {
+    if (match(key)) inflight.delete(key)
+  }
+}
+
+/**
  * Đọc từ bộ nhớ đệm, chưa có (hoặc hết hạn) thì gọi `load` và lưu lại. Không lưu lỗi.
  * Kết quả của request bắt đầu trước lần xóa gần nhất vẫn trả cho người gọi nhưng không được lưu.
  */
@@ -73,7 +87,8 @@ export function loadWithCache<T>(key: string, group: RecommendationGroup, load: 
 
   const promise = load().then(
     (value) => {
-      if (versions[group] === version && generation === startedIn) {
+      // Khóa đã bị xóa trong lúc chờ (invalidate, forget) thì không lưu kết quả cũ
+      if (versions[group] === version && generation === startedIn && inflight.get(fullKey)?.promise === promise) {
         entries.set(fullKey, { group, value, expiresAt: Date.now() + CLIENT_CACHE_TTL_MS })
       }
       if (inflight.get(fullKey)?.promise === promise) inflight.delete(fullKey)

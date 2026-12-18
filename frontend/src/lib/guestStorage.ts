@@ -3,6 +3,7 @@
 // Mọi truy cập đều bọc try/catch: storage bị tắt, hết dung lượng hoặc dữ liệu hỏng
 // thì bỏ qua và dùng giá trị mặc định, không làm hỏng ứng dụng.
 import type { GuestCartItem } from '../types/cart'
+import { normalizeKeyword } from './searchPath'
 
 export const STORAGE_KEYS = {
   guestCart: 'bookstore.guestCart',
@@ -174,10 +175,6 @@ export function setGuestPreferences(preferences: GuestPreferences): boolean {
 }
 
 // ---------- Lịch sử tìm kiếm ----------
-
-function normalizeKeyword(keyword: string): string {
-  return keyword.trim().replace(/\s+/g, ' ')
-}
 
 function parseSearchHistory(raw: unknown): string[] | null {
   if (!Array.isArray(raw)) return null

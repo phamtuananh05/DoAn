@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   CLIENT_CACHE_TTL_MS,
+  forgetCachedRecommendations,
   getRecommendationVersion,
   invalidateRecommendations,
   loadWithCache,
@@ -91,5 +92,33 @@ describe('bộ nhớ đệm gợi ý phía client', () => {
     await expect(loadWithCache('cart', 'user', load)).rejects.toThrow('mạng')
     expect(await loadWithCache('cart', 'user', load)).toBe('a')
     expect(load).toHaveBeenCalledTimes(2)
+  })
+
+  it('forget chỉ xóa khóa khớp, không đổi phiên bản nhóm, kể cả request đang chạy', async () => {
+    const listener = vi.fn()
+    subscribeRecommendationCache(listener)
+    const empty = vi.fn().mockResolvedValue('empty')
+    const home = vi.fn().mockResolvedValue('home')
+    await loadWithCache('guest:search-empty:', 'user', empty)
+    await loadWithCache('guest:home:', 'user', home)
+
+    let finish: (value: string) => void = () => {}
+    const slow = vi.fn(() => new Promise<string>((resolve) => (finish = resolve)))
+    const pending = loadWithCache('guest:search-empty:1', 'user', slow)
+
+    forgetCachedRecommendations((key) => key.includes(':search-empty:'))
+    finish('cũ')
+    await pending
+
+    expect(getRecommendationVersion('user')).toBe(0)
+    expect(listener).not.toHaveBeenCalled()
+    await loadWithCache('guest:search-empty:', 'user', empty)
+    const again = loadWithCache('guest:search-empty:1', 'user', slow)
+    finish('mới')
+    expect(await again).toBe('mới')
+    await loadWithCache('guest:home:', 'user', home)
+    expect(empty).toHaveBeenCalledTimes(2)
+    expect(slow).toHaveBeenCalledTimes(2)
+    expect(home).toHaveBeenCalledTimes(1)
   })
 })

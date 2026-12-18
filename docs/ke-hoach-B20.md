@@ -74,7 +74,8 @@ Kiểu, API, cache + `useRecommendations`, `BookShelf`, `RecommendationSection`,
 - Giỏ hàng: "Có thể bạn cần thêm" (`/recommendations/cart`, 6 sách) dưới giỏ, cả khi giỏ rỗng (Popularity). Khách vãng lai gửi `book_ids` từ giỏ tạm; khách hàng không gửi. Khóa cache gồm tập id trong giỏ → đổi giỏ thì tải lại. Nút "Thêm vào giỏ" (1 cuốn) qua `useCart().addToCart`, thành công thì tải lại giỏ + khối gợi ý; quản trị viên không thấy khối (`AdminShoppingNotice`).
 *Test:* hai khối gọi đúng API; also-liked `cb` thì ẩn; khách vãng lai gửi `book_ids` đúng giỏ; bấm "Thêm vào giỏ" thì sách vào giỏ và gợi ý được tải lại; khối gợi ý lỗi trang giỏ vẫn dùng được.
 
-### B20d — Ô tìm kiếm 4 trạng thái
+### B20d — Ô tìm kiếm 4 trạng thái ✅ (nhật ký `nhat-ky/B20d.md`)
+*Chốt khi làm:* đường dẫn tìm kiếm đi qua `lib/searchPath.ts::searchPath` (tạm `/books?q=` vì `/search` chưa có); khách hàng gửi tìm kiếm thì xóa riêng khóa gợi ý ô rỗng (`forgetCachedRecommendations`); bỏ qua Enter/↑/↓/Esc khi bộ gõ đang ghép chữ; từ khóa chuẩn hóa NFC (cả lịch sử khách vãng lai).
 Viết lại `components/SearchBox.tsx` (hai bản desktop/mobile trong `CustomerLayout` giữ nguyên vị trí) + hook `hooks/useSearchSuggestions.ts`.
 - **Trạng thái 1** (focus, ô rỗng): gọi `suggestions?q=` ngay (khách vãng lai kèm `category_ids`). Hiện "Tìm kiếm gần đây" (khách vãng lai: `getSearchHistory()` 5 mục đầu + nút "Xóa lịch sử"; khách hàng: `recent_keywords`; quản trị viên: không có), "Từ khóa phổ biến" (8), "Gợi ý cho bạn" (4 sách + mô tả theo `recommended_source`).
 - **1 ký tự:** không gọi API, gợi ý "Nhập thêm để tìm".
@@ -89,6 +90,7 @@ Viết lại `components/SearchBox.tsx` (hai bản desktop/mobile trong `Custome
   - **Trạng thái 4**: `EmptyState` "Không tìm thấy sách phù hợp" + khối `fallback` (`cb` → "Sách có nội dung gần với từ khóa", `popularity` → "Sách bán chạy").
   - **Trạng thái 3**: khối "Có thể bạn cũng thích" (`recommendations`, mô tả theo `recommendations_source`), rỗng thì ẩn.
   - 400 `VALIDATION_ERROR`/429 hiện `ErrorState` với `message` server.
+- Đổi `lib/searchPath.ts` (`searchPath`, `keywordFromLocation`) sang `/search` (ô tìm kiếm B20d đã dùng hai hàm này).
 - Router thêm `search`; `BooksPage` có `q` thì `<Navigate replace>` sang `/search` (giữ `q`, `category`). Sửa chú thích B11 ở `SearchBox`/`BooksPage`.
 - Cập nhật tài liệu: `06-giao-dien.md` (BookShelf, RecommendationSection, ErrorBoundary, ô tìm kiếm), `03-api.md` dòng `q` (giao diện không còn dùng `/books?q=`), `CLAUDE.md` nếu cần; đánh dấu `[x]` B20 trong `05-ke-hoach.md` (ghi chú chia B20a–e); xóa `docs/ke-hoach-B20.md`.
 *Test:* `did_you_mean` bấm được và gọi lại `/api/search` với từ khóa mới; trạng thái 4 hiện fallback đúng tiêu đề; trạng thái 3 có "Có thể bạn cũng thích"; `/books?q=x` chuyển `/search?q=x`.
