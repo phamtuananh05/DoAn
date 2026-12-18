@@ -1,0 +1,93 @@
+# Môi trường chạy thật (B23): docker compose -f docker-compose.prod.yml up -d --build
+# Tên dự án riêng nên volume, mạng tách khỏi môi trường phát triển (docker-compose.yml).
+name: bookstore-prod
+
+x-backend-common: &backend-common
+  build:
+    context: ./backend
+    dockerfile: Dockerfile.prod
+  env_file: .env.prod
+  volumes:
+    - media:/app/media
+    - artifacts:/app/artifacts
+    - ./data:/app/data:ro # dữ liệu sách cho lệnh setup_demo / import_books
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:16-alpine
+    env_file: .env.prod
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    <<: *backend-common
+    # Tự cập nhật cấu trúc DB trước khi nhận request
+    command: sh -c "python manage.py migrate --noinput && exec gunicorn -c config/gunicorn.conf.py config.wsgi"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=5)"
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 30s
+
+  celery_worker:
+    <<: *backend-common
+    command: celery -A config worker -l info --concurrency 2
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  celery_beat:
+    <<: *backend-common
+    command: celery -A config beat -l info -s /tmp/celerybeat-schedule
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  nginx:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+    ports:
+      - "80:80"
+    volumes:
+      - media:/srv/media:ro
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+  media:
+  artifacts:

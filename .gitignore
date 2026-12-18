@@ -1,5 +1,6 @@
 # Biến môi trường
 .env
+.env.prod
 
 # Python
 __pycache__/

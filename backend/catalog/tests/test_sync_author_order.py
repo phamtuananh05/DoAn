@@ -56,7 +56,7 @@ def test_reorders_book_to_match_csv(write_csv, authors, content_changes):
     assert result.changed_ids == [book.id]
     assert author_names(book) == ["Tác giả B", "Tác giả A"]
     assert BookAuthor.objects.filter(book=book).count() == 2
-    # Không ghi đè giá, tồn kho như import_books; đổi thứ tự là đổi nội dung
+    # Không ghi đè giá, tồn kho; đổi thứ tự là đổi nội dung
     book.refresh_from_db()
     assert (book.price, book.stock) == (12345, 3)
     assert book.updated_at > before

@@ -7,13 +7,14 @@ from django.contrib.auth.hashers import make_password
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from rest_framework import status
-from rest_framework.exceptions import NotFound
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.settings import api_settings as jwt_settings
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from rest_framework_simplejwt.tokens import RefreshToken, UntypedToken
 
 from accounts.models import User, UserPreferredCategory, normalize_email
+from accounts.validators import validate_password_rule, validate_person_name
 from config.exceptions import ApiError
 from recommendations.services import invalidate_user_recommendations
 
@@ -58,6 +59,30 @@ def register_user(
         raise ApiError("EMAIL_EXISTS") from exc
     _replace_preferred_categories(user, category_ids or [])
     return user
+
+
+class DemoCustomerError(Exception):
+    """Thông tin tài khoản khách demo trong biến môi trường không hợp lệ."""
+
+
+def ensure_demo_customer(*, email: str, password: str, full_name: str) -> tuple[User, bool]:
+    """Tạo tài khoản khách hàng demo (lệnh setup_demo, B23). Trả về (user, created).
+
+    Email đã tồn tại (ví dụ đã tự đăng ký khi chạy kịch bản kiểm thử) thì giữ nguyên tài khoản:
+    không đổi mật khẩu, họ tên, vai trò và không báo lỗi.
+    """
+    email = normalize_email(email)
+    existing = User.objects.filter(email__iexact=email).first()
+    if existing is not None:
+        return existing, False
+    try:
+        full_name = validate_person_name(full_name)
+        validate_password_rule(password)
+    except ValidationError as exc:
+        messages = exc.detail if isinstance(exc.detail, list) else [exc.detail]
+        raise DemoCustomerError(" ".join(str(m) for m in messages)) from exc
+    user = User.objects.create_user(email=email, password=password, full_name=full_name)
+    return user, True
 
 
 def login(*, email: str, password: str) -> tuple[User, RefreshToken]:

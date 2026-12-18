@@ -47,6 +47,10 @@ class RowError(Exception):
 class ImportResult:
     created: int = 0
     updated: int = 0
+    # Sách đã có, không thay đổi (mặc định không cập nhật sách đã có)
+    skipped: int = 0
+    # Id sách đã có được cập nhật nội dung (--update), để báo tính lại TF-IDF
+    updated_ids: list[int] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
@@ -169,41 +173,78 @@ def _copy_cover(file_name, covers_dir):
     return f"{COVERS_SUBDIR}/{name}"
 
 
-def _save_book(data, cover_path):
-    """Tạo mới hoặc cập nhật sách. Trả về True nếu tạo mới."""
-    # Nhận diện sách đã có theo title + tác giả đầu tiên
-    book = (
+def _find_book(data):
+    """Nhận diện sách đã có theo title + tác giả đầu tiên."""
+    return (
         Book.objects.filter(title=data.title, authors__name=data.authors[0]).order_by("id").first()
     )
-    created = book is None
-    if created:
-        slug_max = Book._meta.get_field("slug").max_length
-        book = Book(title=data.title, slug=make_slug(data.title, Book, slug_max))
 
-    book.publisher, _ = Publisher.objects.get_or_create(name=data.publisher)
-    book.price = data.price
-    book.stock = data.stock
-    book.description = data.description
-    book.publish_year = data.publish_year
-    book.pages = data.pages
-    book.cover_image = cover_path
+
+def _create_book(data, cover_path):
+    slug_max = Book._meta.get_field("slug").max_length
+    book = Book(
+        title=data.title,
+        slug=make_slug(data.title, Book, slug_max),
+        publisher=Publisher.objects.get_or_create(name=data.publisher)[0],
+        price=data.price,
+        stock=data.stock,
+        description=data.description,
+        publish_year=data.publish_year,
+        pages=data.pages,
+        cover_image=cover_path,
+    )
     book.save()
-
     set_book_authors(book, [_get_author(name).id for name in data.authors])
     book.categories.set([_get_category(name) for name in data.categories])
-    return created
+    return book
 
 
-def import_books_from_csv(path, covers_dir=None):
+def _update_book_content(book, data) -> bool:
+    """Cập nhật nội dung sách đã có theo CSV (--update). Trả True nếu có thay đổi.
+
+    Chỉ ghi mô tả, NXB, năm, số trang, tác giả, thể loại. Không bao giờ đổi giá, tồn kho, ảnh bìa,
+    trạng thái bán: các trường này do quản trị viên quản lý sau khi nhập.
+    """
+    publisher, _ = Publisher.objects.get_or_create(name=data.publisher)
+    changed_fields = []
+    for name, value in (
+        ("description", data.description),
+        ("publisher_id", publisher.id),
+        ("publish_year", data.publish_year),
+        ("pages", data.pages),
+    ):
+        if getattr(book, name) != value:
+            setattr(book, name, value)
+            changed_fields.append(name)
+
+    authors_changed = set_book_authors(book, [_get_author(name).id for name in data.authors])
+    categories = [_get_category(name) for name in data.categories]
+    current_categories = set(book.categories.values_list("id", flat=True))
+    categories_changed = current_categories != {category.id for category in categories}
+    if categories_changed:
+        book.categories.set(categories)
+
+    changed = bool(changed_fields) or authors_changed or categories_changed
+    if changed:
+        book.updated_at = timezone.now()
+        book.save(update_fields=[*changed_fields, "updated_at"])
+    return changed
+
+
+def import_books_from_csv(path, covers_dir=None, update: bool = False):
     """Nhập sách từ CSV. Dòng lỗi bị bỏ qua và ghi vào result.errors kèm số dòng.
 
-    Chạy lại nhiều lần không tạo sách trùng: sách đã có thì cập nhật (giữ nguyên slug).
+    Chạy lại nhiều lần không tạo sách trùng. Sách đã có mặc định giữ nguyên hoàn toàn (giá, tồn
+    kho, ảnh bìa có thể đã được quản trị viên sửa); `update=True` chỉ cập nhật nội dung (xem
+    `_update_book_content`) và báo tính lại TF-IDF cho các sách đã đổi.
     """
     path = Path(path)
     covers_dir = Path(covers_dir) if covers_dir else path.parent / "covers"
     result = ImportResult()
     for line, row in _iter_csv_rows(path):
-        _import_row(row, line, covers_dir, result)
+        _import_row(row, line, covers_dir, result, update)
+    if result.updated_ids:
+        notify_books_content_changed_on_commit(result.updated_ids)
     return result
 
 
@@ -295,36 +336,51 @@ def sync_author_order_from_csv(path, dry_run: bool = False) -> AuthorOrderSyncRe
     return result
 
 
-def _import_row(row, line, covers_dir, result):
+def _import_row(row, line, covers_dir, result, update):
     try:
         data = _parse_row(row)
     except RowError as exc:
         result.errors.append(f"Dòng {line}: {exc}")
         return
 
-    cover_path = None
-    if data.cover_image:
-        cover_path = _copy_cover(data.cover_image, covers_dir)
-        if cover_path is None:
-            result.warnings.append(
-                f"Dòng {line}: không tìm thấy ảnh bìa '{data.cover_image}', dùng ảnh mặc định"
-            )
-
     if len(data.description.split()) < MIN_DESCRIPTION_WORDS:
         result.warnings.append(f"Dòng {line}: mô tả ngắn hơn {MIN_DESCRIPTION_WORDS} từ")
+
+    book = _find_book(data)
+    if book is not None and not update:
+        result.skipped += 1
+        return
 
     try:
         # Mỗi dòng một transaction: dòng lỗi không ảnh hưởng các dòng khác
         with transaction.atomic():
-            created = _save_book(data, cover_path)
+            if book is not None:
+                changed = _update_book_content(book, data)
+            else:
+                _create_book(data, _cover_for_new_book(data, line, covers_dir, result))
     except DatabaseError as exc:
         result.errors.append(f"Dòng {line}: lỗi khi lưu ({exc.__class__.__name__})")
         return
 
-    if created:
+    if book is None:
         result.created += 1
-    else:
+    elif changed:
         result.updated += 1
+        result.updated_ids.append(book.id)
+    else:
+        result.skipped += 1
+
+
+def _cover_for_new_book(data, line, covers_dir, result):
+    """Ảnh bìa chỉ chép khi tạo sách mới; sách đã có giữ ảnh bìa hiện tại."""
+    if not data.cover_image:
+        return None
+    cover_path = _copy_cover(data.cover_image, covers_dir)
+    if cover_path is None:
+        result.warnings.append(
+            f"Dòng {line}: không tìm thấy ảnh bìa '{data.cover_image}', dùng ảnh mặc định"
+        )
+    return cover_path
 
 
 # ===== Truy vấn sách cho API danh mục (03-api.md mục 3) =====

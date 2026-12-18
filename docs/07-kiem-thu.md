@@ -143,21 +143,21 @@ docker compose exec frontend npm run typecheck
 
 ### 3.2. Kết quả
 
-**Backend:** **1.438 test đạt**, 0 lỗi, 0 bỏ qua, 0 `xfail` (7 phút 42 giây khi bật đo bao phủ). Độ bao phủ câu lệnh **97,92%** (5.772 câu lệnh, 120 chưa chạy), vượt ngưỡng 90% của đề cương.
+**Backend:** **1.461 test đạt**, 0 lỗi, 0 bỏ qua, 0 `xfail` (7 phút 20 giây khi bật đo bao phủ; đo lại ở B23, B22 là 1.438 test). Độ bao phủ câu lệnh **97,91%** (5.886 câu lệnh, 123 chưa chạy), vượt ngưỡng 90% của đề cương. B23 thêm 23 test: nhập sách không ghi đè, lệnh `setup_demo`, tài khoản khách demo, `X-Forwarded-For` sau Nginx, cấu hình chạy thật.
 
 | App | Số test | Câu lệnh | Chưa chạy | Bao phủ |
 |---|---:|---:|---:|---:|
-| `accounts` (tài khoản, xác thực) | 136 | 470 | 6 | 98,72% |
-| `catalog` (sách, danh mục, nhập dữ liệu) | 313 | 996 | 37 | 96,29% |
-| `config` (cấu hình, lỗi chung, phân quyền) | 126 | 214 | 7 | 96,73% |
+| `accounts` (tài khoản, xác thực) | 144 | 485 | 6 | 98,76% |
+| `catalog` (sách, danh mục, nhập dữ liệu) | 316 | 1.022 | 37 | 96,38% |
+| `config` (cấu hình, lỗi chung, phân quyền) | 131 | 217 | 8 | 96,31% |
 | `interactions` (ghi hành vi) | 25 | 67 | 1 | 98,51% |
 | `orders` (đặt hàng, đơn hàng) | 156 | 372 | 4 | 98,92% |
-| `recommendations` (gợi ý, huấn luyện, đánh giá) | 345 | 2.823 | 58 | 97,95% |
+| `recommendations` (gợi ý, huấn luyện, đánh giá) | 352 | 2.893 | 60 | 97,93% |
 | `reviews` (đánh giá) | 115 | 194 | 3 | 98,45% |
 | `search` (tìm kiếm) | 89 | 269 | 2 | 99,26% |
 | `shopping` (giỏ hàng, yêu thích) | 98 | 238 | 2 | 99,16% |
 | `stats` (thống kê) | 35 | 129 | 0 | 100,00% |
-| **Tổng** | **1.438** | **5.772** | **120** | **97,92%** |
+| **Tổng** | **1.461** | **5.886** | **123** | **97,91%** |
 
 Số test là số mục `pytest --collect-only` (mỗi bộ tham số của test `parametrize` tính một test). Các dòng chưa chạy chủ yếu là `__str__` của model, nhánh bắt lỗi ghi đồng thời khó tái hiện (`IntegrityError`, `DatabaseError`), nhánh phòng thủ và in thông báo của lệnh quản lý; không có quy tắc nghiệp vụ nào nằm trong các dòng chưa chạy (phân loại chi tiết lần đo trước: `docs/nhat-ky/tong-ket-backend.md`).
 
@@ -256,6 +256,8 @@ Kết luận cho tiêu chí 2: các thao tác đồng thời (đặt hàng, hủ
 | Chống CSRF cho refresh/logout | Thiếu header `X-Requested-With` → từ chối, cookie giữ nguyên | `test_auth_api.py::test_refresh_without_header_is_rejected_and_cookie_kept`, `test_logout_without_header_is_rejected_and_cookie_kept`; `accounts/tests/test_permissions.py` | Đạt |
 | Chống XSS | Frontend không dùng `dangerouslySetInnerHTML` (đã rà `frontend/src`); React tự escape. Test đưa chuỗi `<img src=x onerror=alert(1)>` vào mô tả sách, nhận xét, ghi chú đơn hàng: hiển thị nguyên văn, không tạo thẻ `img` | `pages/BookDetailPage.test.tsx` (*mô tả và bình luận chứa HTML hiển thị nguyên văn*), `pages/OrdersPage.test.tsx`, `admin/AdminReviewsPage.test.tsx` | Đạt |
 | Giới hạn tần suất | Đăng nhập 10 lần/phút, đăng ký 5 lần/phút theo IP; vượt → 429 `TOO_MANY_REQUESTS`; tìm kiếm 60, gợi ý khi gõ 120 lần/phút | `accounts/tests/test_throttle.py`, `search/tests/test_throttle.py` | Đạt |
+| IP người dùng sau Nginx (B23) | Nginx ghi đè `X-Forwarded-For` bằng `$remote_addr`, backend `DRF_NUM_PROXIES=1`: khách khác sau cùng Nginx không bị chặn chung; client tự chèn IP giả phía trước không lách được; khi phát triển (`NUM_PROXIES=0`) header bị bỏ qua. Chạy thật qua Nginx: 10 lần đăng nhập sai, mỗi lần gửi `X-Forwarded-For` giả khác nhau → lần 11 vẫn 429 | `accounts/tests/test_throttle.py` (`test_behind_nginx_*`, `test_without_proxy_forwarded_header_is_ignored`); curl qua `http://localhost` (nhật ký `B23.md`) | Đạt |
+| Cấu hình chạy thật (B23) | Cookie refresh `Secure` **mặc định bật** khi thiếu `REFRESH_COOKIE_SECURE`; `DEBUG=False` thì `DJANGO_SECRET_KEY` dưới 50 ký tự bị từ chối; lỗi 404 trả JSON, không lộ traceback | `config/tests/test_settings.py` (đọc settings trong tiến trình con), `accounts/tests/test_cookies.py`; curl `/api/khong-co` qua Nginx → 404 JSON | Đạt |
 | Mật khẩu | Băm (Django PBKDF2), kiểm tra độ mạnh; đăng nhập sai không lộ tài khoản bị khóa | `accounts/tests/test_models.py`, `test_validators.py`, `test_auth_api.py::test_login_locked_account_wrong_password_does_not_reveal_lock` | Đạt |
 
 Kiểm tra trên trình duyệt (đăng nhập `khachthu`, mở DevTools):
@@ -303,6 +305,30 @@ Kết quả đo ngày 18/12/2026 (20 lần mỗi API sau 1 lần làm nóng; sá
 - Lần gọi đầu (chưa có đệm) chậm nhất 308 ms, vì phải tính và lưu xếp hạng phổ biến.
 - Ô tìm kiếm trả nhiều nhóm (từ khóa, sách) nên không có cột số sách; trạng thái 2 không có `source` chung.
 - Đo trên `runserver` (một tiến trình, `DEBUG`), số đo khi chạy thật bằng Gunicorn thường thấp hơn. Số đo B17 (16–36 ms) cùng mức.
+
+**Đo lại trên môi trường chạy thật (B23, 18/12/2026):** Gunicorn 3 tiến trình, `DEBUG=False`, DB mới tạo bằng `setup_demo` (seed 42). Lệnh:
+
+```bash
+docker compose -f docker-compose.prod.yml exec -T -e LATENCY_BASE_URL=http://127.0.0.1:8000 backend python manage.py shell < backend/scripts/measure_recommendation_latency.py
+```
+
+| Đối tượng | API | `source` | Lần đầu (ms) | Trung vị (ms) | p95 (ms) | Lớn nhất (ms) |
+|---|---|---|---:|---:|---:|---:|
+| Khách vãng lai, chưa chọn thể loại | `/api/recommendations/home` | popularity | 34 | 22 | 23 | 25 |
+| Khách vãng lai, đã chọn thể loại | `/api/recommendations/home?category_ids=1,2` | preference | 24 | 24 | 26 | 28 |
+| Khách vãng lai | `/api/recommendations/popular?type=bestseller` | popularity | 28 | 22 | 30 | 31 |
+| Khách vãng lai | `/api/recommendations/popular?type=top_rated` | popularity | 24 | 21 | 24 | 25 |
+| Khách vãng lai | `/api/books/{slug}/similar` | cb | 55 | 24 | 28 | 28 |
+| Khách vãng lai | `/api/books/{slug}/also-liked` | cf | 26 | 24 | 28 | 31 |
+| Khách vãng lai (3 sách trong giỏ) | `/api/recommendations/cart?book_ids=...` | cb | 27 | 25 | 28 | 28 |
+| Khách vãng lai, ô tìm kiếm trống | `/api/search/suggestions?q=` | popularity | 29 | 22 | 26 | 27 |
+| Khách vãng lai, đang gõ | `/api/search/suggestions?q=nha` | | 30 | 25 | 29 | 31 |
+| Khách hàng `sim001` (có lịch sử) | `/api/recommendations/home` | hybrid | 31 | 30 | 34 | 74 |
+| Khách hàng `sim001` | `/api/recommendations/cart` | hybrid | 68 | 42 | 45 | 52 |
+| Khách hàng `sim001` | `/api/books/{slug}/similar` | cb | 27 | 27 | 28 | 31 |
+| Khách hàng mới (0 tương tác) | `/api/recommendations/home` | popularity | 29 | 31 | 35 | 38 |
+
+Trung vị 21–42 ms, lần chậm nhất 74 ms; không còn lần lẻ vài trăm ms như khi đo trên `runserver`. Script gọi thẳng Gunicorn từ trong container (Host `127.0.0.1` có trong `DJANGO_ALLOWED_HOSTS`), không qua Nginx.
 
 ### 6.2. Đo bằng công cụ của trình duyệt
 
@@ -376,6 +402,8 @@ SVD đã chỉnh có RMSE kiểm tra thấp nhất nhưng chỉ hơn trung bình
 - **Quá trình cải thiện (`reports/topn_test.csv`, `topn_test.png`):** cấu hình ban đầu của B21 (CF dùng điểm dự đoán `r̂` của SVD, α 0,7 / 0,4) chỉ đạt CF P@10 0,0594 (kém cả Popularity) và Hybrid 0,1403. B21b sửa thiên lệch thời gian của dữ liệu mô phỏng; B21c thử biến thể CF và lưới α, **chọn trên tập kiểm định** tách từ phần huấn luyện, rồi đánh giá tập kiểm tra đúng một lần; B21d áp dụng cấu hình đã chọn vào hệ thống (CF P@10 0,0594 → 0,2956; Hybrid 0,1403 → 0,2983).
 - Dữ liệu là mô phỏng nên kết quả dùng để **so sánh tương đối** giữa các phương pháp (đề cương mục 4.2, 5.1).
 
+**Tái lập trên máy mới (B23):** trên môi trường chạy thật với DB **mới tạo** (`docker compose -f docker-compose.prod.yml up -d --build`, rồi `setup_demo`: 161 sách, 300 người dùng mô phỏng seed 42, 25.601 dòng hành vi), chạy `evaluate_recommender --output-dir /tmp/eval-b23` (thư mục tạm trong container, không ghi đè `backend/reports/`) rồi so từng giá trị của `evaluation.json` với bản đã commit: **210/211 giá trị trùng khớp tuyệt đối**, gồm mọi RMSE (SVD đã chỉnh 1,1962), mọi P@10, R@10, độ phủ của 4 phương pháp ở cả hai định nghĩa sách liên quan, tham số chọn bởi `GridSearchCV`, số dòng và số cặp của tập huấn luyện/kiểm tra. Giá trị duy nhất khác là `split.cutoff`, mốc chia dạng thời gian tuyệt đối (08/12/2026 22:55 UTC so với 17:38 UTC), vì mốc thời gian của dữ liệu mô phỏng tính tương đối theo lúc sinh. Kết quả đánh giá vì vậy tái lập được từ mã nguồn, `data/books.csv` và seed.
+
 ### 8.2. Gợi ý thay đổi theo hành vi (kịch bản trình diễn B17)
 
 Kịch bản đã chạy bằng API ở B17 (`docs/nhat-ky/B17.md`, mục *Kịch bản trình diễn*); dưới đây viết lại để chạy trên trình duyệt. Xem trường `source` ở tab Network, request `GET /api/recommendations/home`.
@@ -410,4 +438,4 @@ Test tự động: `recommendations/tests/test_recommendation_api.py::test_guest
 | 3 | **Hiệu quả gợi ý:** RMSE của SVD; Precision@10, Recall@10 của 4 phương pháp trên 20% dữ liệu mới nhất; so sánh Hybrid với Popularity | RMSE SVD đã chỉnh 1,1962 (5 mô hình, 2.037 cặp); Hybrid P@10 0,2983, R@10 0,4475, gấp 4,0 và 4,3 lần Popularity (mục 8.1; `backend/reports/`) | **Đạt** |
 | 4 | **Xử lý thiếu dữ liệu:** khách vãng lai, khách mới luôn có gợi ý; gợi ý thay đổi theo hành vi | Test chuỗi dự phòng (mục 8.3); số đo mục 6.1: mọi API trả danh sách không rỗng cho khách vãng lai và khách mới; kịch bản B17 (`popularity` → `cb` → `hybrid`) đã chạy bằng API ở B17 (mục 8.2) | Test và API: **Đạt**. Kịch bản KB-GY trên trình duyệt: **Chờ kiểm tra** |
 | 5 | **Hiệu năng:** API gợi ý < 1 giây khi có bộ nhớ đệm, đo bằng công cụ trình duyệt | Script đo: trung vị 23–45 ms, lớn nhất 418 ms (mục 6.1); bảng đo DevTools KB-HN (mục 6.2) | Script: **Đạt**. DevTools: **Chờ kiểm tra** |
-| 6 | **Bảo mật và khả năng sử dụng:** phân quyền, JWT (refresh token trong cookie `httpOnly`), chống XSS; giao diện tốt ở 375px và máy tính; triển khai bằng một lệnh Docker Compose | Test phân quyền, cookie, token, XSS, giới hạn tần suất (mục 5); danh sách 18 nhóm trang cần xem ở 375px/1280px (mục 7) | Bảo mật: **Đạt**. Giao diện 375px, KB-BM: **Chờ kiểm tra**. Một lệnh Docker Compose chạy thật: **làm ở B23** (`docker-compose.prod.yml`, `setup_demo`); môi trường phát triển đã chạy bằng `docker compose up -d` |
+| 6 | **Bảo mật và khả năng sử dụng:** phân quyền, JWT (refresh token trong cookie `httpOnly`), chống XSS; giao diện tốt ở 375px và máy tính; triển khai bằng một lệnh Docker Compose | Test phân quyền, cookie, token, XSS, giới hạn tần suất (mục 5); danh sách 18 nhóm trang cần xem ở 375px/1280px (mục 7) | Bảo mật: **Đạt**. Giao diện 375px, KB-BM: **Chờ kiểm tra**. Một lệnh Docker Compose chạy thật: **Đạt** (B23: `docker compose -f docker-compose.prod.yml up -d --build` rồi `setup_demo` trên DB mới; mọi dịch vụ healthy; đăng nhập, làm mới phiên qua Nginx đạt; hướng dẫn `docs/08-trien-khai.md`). Kiểm tra F5 giữ phiên trên trình duyệt bản chạy thật: **Chờ kiểm tra** |

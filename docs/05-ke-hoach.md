@@ -80,7 +80,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - Đặt `AUTH_USER_MODEL = "accounts.User"` và thêm `rest_framework_simplejwt.token_blacklist` vào `INSTALLED_APPS` **trước** lần `migrate` đầu tiên (DB phát triển chưa được migrate ở B01–B02).
   - Tiền trả về API dạng **số nguyên** (`86000`, không phải `86000.0` hay `"86000"`): tạo một serializer field dùng chung cho mọi trường tiền (`price`, `unit_price`, `shipping_fee`, `subtotal`, `total`…), dùng từ B04 trở đi.
   - File dữ liệu sách `data/books.csv` (đúng định dạng dưới đây).
-  - Lệnh `python manage.py import_books data/books.csv`: nhập sách, tự tạo tác giả, thể loại, nhà xuất bản nếu chưa có; tạo `slug`. Chạy lại nhiều lần không tạo sách trùng (nhận diện theo `title` + tác giả đầu tiên, nếu đã có thì cập nhật).
+  - Lệnh `python manage.py import_books data/books.csv`: nhập sách, tự tạo tác giả, thể loại, nhà xuất bản nếu chưa có; tạo `slug`. Chạy lại nhiều lần không tạo sách trùng (nhận diện theo `title` + tác giả đầu tiên). Sách đã có giữ nguyên hoàn toàn; tùy chọn `--update` chỉ cập nhật nội dung (mô tả, NXB, năm, số trang, tác giả, thể loại), không bao giờ đổi giá, tồn kho, ảnh bìa, trạng thái bán (đổi ở B23, trước đây ghi đè mọi trường).
   - **Định dạng `data/books.csv`** (UTF-8, có dòng tiêu đề, phân cách bằng dấu phẩy):
 
     | Cột | Bắt buộc | Ví dụ | Ghi chú |
@@ -267,7 +267,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - Bổ sung test còn thiếu cho các luồng chính; viết `docs/07-kiem-thu.md` gồm các kịch bản kiểm thử và kết quả.
   - *Tiêu chí:* toàn bộ test backend và frontend đạt; có tài liệu kịch bản kiểm thử cho Chương 3.
 
-- [ ] **B23. Đóng gói chạy thật và hướng dẫn**
+- [x] **B23. Đóng gói chạy thật và hướng dẫn**
   - `docker-compose.prod.yml`:
     - `backend` chạy **Gunicorn**, `DEBUG=False`.
     - `nginx`: phục vụ bản build React (nhiều giai đoạn trong Dockerfile: build bằng Node, chạy bằng Nginx), chuyển tiếp `/api` sang Gunicorn, phục vụ `/media`.

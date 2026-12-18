@@ -1,0 +1,25 @@
+# Môi trường chạy thật (B23): chỉ cài thư viện chạy, không cài công cụ kiểm thử; chạy bằng user thường
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+WORKDIR /app
+
+COPY requirements.txt ./
+RUN pip install -r requirements.txt
+
+RUN useradd --create-home --uid 1000 app
+
+COPY --chown=app:app . .
+
+# Tạo sẵn thư mục volume với quyền của user app: Docker chép quyền này khi tạo volume mới
+RUN mkdir -p media artifacts data && chown app:app media artifacts data
+
+USER app
+
+EXPOSE 8000
+
+CMD ["gunicorn", "-c", "config/gunicorn.conf.py", "config.wsgi"]

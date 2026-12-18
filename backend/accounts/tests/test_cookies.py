@@ -6,7 +6,9 @@ from django.test import RequestFactory
 from accounts.cookies import clear_refresh_cookie, get_refresh_cookie, set_refresh_cookie
 
 
-def test_set_refresh_cookie_attributes():
+def test_set_refresh_cookie_attributes(settings):
+    # Môi trường phát triển (HTTP): REFRESH_COOKIE_SECURE=0
+    settings.REFRESH_COOKIE = {**settings.REFRESH_COOKIE, "SECURE": False}
     response = HttpResponse()
     set_refresh_cookie(response, "abc.def.ghi")
 

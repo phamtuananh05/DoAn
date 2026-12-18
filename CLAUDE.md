@@ -18,6 +18,7 @@
 | `docs/05-ke-hoach.md` | Các bước B01–B23, tài liệu tham chiếu, tiêu chí hoàn thành | **Mỗi lần bắt đầu làm việc** |
 | `docs/06-giao-dien.md` | Định hướng giao diện, token màu/phông/bo góc, thành phần dùng chung, biểu đồ | Làm frontend |
 | `docs/07-kiem-thu.md` | Kịch bản kiểm thử theo Use Case, kết quả test tự động, độ bao phủ, đồng thời, bảo mật, hiệu năng, đối chiếu tiêu chí đề cương | Thêm tính năng, cập nhật số liệu kiểm thử |
+| `docs/08-trien-khai.md` | Môi trường chạy thật (`docker-compose.prod.yml`), `.env.prod`, `setup_demo`, tài khoản demo, làm mới dữ liệu trước buổi bảo vệ, xử lý sự cố | Sửa cấu hình Docker, Nginx, biến môi trường |
 
 Tài liệu thiết kế là nguồn chính xác nhất. Nếu code và tài liệu khác nhau, làm theo tài liệu hoặc hỏi lại.
 
@@ -56,7 +57,8 @@ bookstore/
 ├── README.md
 ├── docker-compose.yml          # môi trường phát triển (B01–B22)
 ├── docker-compose.prod.yml     # môi trường chạy thật (B23)
-├── .env.example
+├── .env.example                # biến môi trường phát triển (.env)
+├── .env.prod.example           # biến môi trường chạy thật (.env.prod, không commit)
 ├── docs/                       # tài liệu thiết kế
 │   └── nhat-ky/                # nhật ký từng bước (B01.md, B02.md, ...)
 ├── data/
@@ -102,7 +104,7 @@ docker compose exec frontend npm install           # bắt buộc chạy sau "do
 
 # Lệnh Django (chạy trong container)
 docker compose exec backend python manage.py migrate
-docker compose exec backend python manage.py import_books data/books.csv
+docker compose exec backend python manage.py import_books data/books.csv   # chỉ thêm sách mới; --update cập nhật nội dung sách đã có (không đổi giá, tồn kho, ảnh bìa)
 docker compose exec backend python manage.py sync_author_order data/books.csv   # chỉ sắp lại thứ tự tác giả theo CSV; --dry-run để xem trước
 docker compose exec backend python manage.py create_admin
 docker compose exec backend python manage.py generate_simulated_data   # --users 300 --seed 42 (mặc định); chạy clear trước nếu đã có
@@ -111,7 +113,8 @@ docker compose exec backend python manage.py train_recommender --model tfidf   #
 docker compose exec backend python manage.py evaluate_recommender   # ghi JSON, CSV, PNG vào reports/; --no-tune bỏ GridSearchCV; chỉ đọc DB
 docker compose exec backend python manage.py evaluate_topn   # B21c: chọn biến thể CF, α trên validation, đánh giá test một lần; ghi reports/topn_*; chỉ đọc DB
 docker compose exec -T backend python manage.py shell < backend/scripts/measure_recommendation_latency.py   # B22: đo thời gian API gợi ý khi có đệm; chỉ đọc DB
-docker compose exec backend python manage.py setup_demo
+docker compose exec backend python manage.py setup_demo   # migrate, nhập sách, admin, khách demo, dữ liệu mô phỏng, huấn luyện; chạy lại được
+docker compose exec backend python manage.py setup_demo --refresh-simulated   # tạo lại dữ liệu mô phỏng theo ngày hiện tại (trước buổi bảo vệ)
 
 # Kiểm thử
 docker compose exec backend pytest
@@ -121,8 +124,11 @@ docker compose exec frontend npm run test:coverage   # đo độ bao phủ front
 docker compose exec frontend npm run lint
 docker compose exec frontend npm run typecheck
 
-# Chạy thật
+# Chạy thật (B23; dự án bookstore-prod, volume riêng, cổng 80; cần .env.prod từ .env.prod.example)
 docker compose -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.prod.yml exec backend python manage.py setup_demo
+docker compose -f docker-compose.prod.yml logs -f backend nginx
+docker compose -f docker-compose.prod.yml down              # KHÔNG thêm -v (xóa DB, ảnh bìa, mô hình)
 ```
 
 Khi tạo lệnh mới, cập nhật danh sách này.

@@ -1,4 +1,8 @@
+import os
+import subprocess
+import sys
 from datetime import timedelta
+from pathlib import Path
 
 from django.conf import settings
 
@@ -99,3 +103,57 @@ def test_recommender_params():
     assert rec["EVAL_PURESVD_FACTORS"] == [10, 20, 50, 100]
     assert rec["EVAL_HYBRID_ALPHA_GRID"] == [round(0.1 * i, 1) for i in range(11)]
     assert rec["EVAL_TOPN_REFERENCE_ALPHA"] == {"mid": 0.7, "high": 0.4}
+
+
+# ===== Cấu hình chạy thật (B23): đọc lại settings trong tiến trình con, biến môi trường khác =====
+
+BACKEND_DIR = Path(settings.BASE_DIR)
+LONG_SECRET = "k" * 60
+
+
+def load_settings(code: str, **env_changes):
+    """Import config.settings trong tiến trình con; giá trị None trong env_changes là xóa biến."""
+    env = dict(os.environ)
+    for name, value in env_changes.items():
+        if value is None:
+            env.pop(name, None)
+        else:
+            env[name] = value
+    return subprocess.run(
+        [sys.executable, "-c", f"from config import settings as s; {code}"],
+        cwd=BACKEND_DIR,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
+def test_refresh_cookie_secure_by_default_when_env_missing():
+    code = "print(s.REFRESH_COOKIE['SECURE'])"
+    result = load_settings(code, REFRESH_COOKIE_SECURE=None)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "True"
+
+
+def test_refresh_cookie_secure_can_be_disabled_for_http_demo():
+    result = load_settings("print(s.REFRESH_COOKIE['SECURE'])", REFRESH_COOKIE_SECURE="0")
+    assert result.stdout.strip() == "False"
+
+
+def test_short_secret_key_rejected_when_debug_off():
+    result = load_settings("pass", DJANGO_DEBUG="0", DJANGO_SECRET_KEY="ngan-qua")
+    assert result.returncode != 0
+    assert "ImproperlyConfigured" in result.stderr
+    assert "DJANGO_SECRET_KEY" in result.stderr
+
+
+def test_long_secret_key_accepted_when_debug_off():
+    result = load_settings("print(s.DEBUG)", DJANGO_DEBUG="0", DJANGO_SECRET_KEY=LONG_SECRET)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "False"
+
+
+def test_short_secret_key_allowed_in_debug():
+    result = load_settings("print(s.DEBUG)", DJANGO_DEBUG="1", DJANGO_SECRET_KEY="ngan-qua")
+    assert result.returncode == 0, result.stderr

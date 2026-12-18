@@ -15,6 +15,15 @@ SECRET_KEY = env("DJANGO_SECRET_KEY")
 DEBUG = env.bool("DJANGO_DEBUG", default=False)
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
 
+# Chạy thật (DEBUG tắt): khóa bí mật cũng là khóa ký JWT, phải đủ dài (giá trị mẫu trong
+# .env*.example đều ngắn hơn ngưỡng nên cũng bị từ chối)
+SECRET_KEY_MIN_LENGTH = 50
+if not DEBUG and len(SECRET_KEY) < SECRET_KEY_MIN_LENGTH:
+    raise ImproperlyConfigured(
+        f"DJANGO_SECRET_KEY phải là chuỗi ngẫu nhiên dài ít nhất {SECRET_KEY_MIN_LENGTH} ký tự "
+        "khi DJANGO_DEBUG tắt (xem .env.prod.example)."
+    )
+
 INSTALLED_APPS = [
     "django.contrib.contenttypes",
     "django.contrib.auth",
@@ -144,13 +153,14 @@ SIMPLE_JWT = {
     "LEEWAY": timedelta(seconds=5),
 }
 
-# Cookie chứa refresh token: luôn HttpOnly, chỉ gửi kèm các request /api/auth/*
+# Cookie chứa refresh token: luôn HttpOnly, chỉ gửi kèm các request /api/auth/*.
+# Secure mặc định bật khi thiếu biến; chỉ tắt (=0) khi phát triển hoặc demo qua HTTP
 REFRESH_COOKIE = {
     "NAME": "refresh_token",
     "PATH": "/api/auth/",
     "SAMESITE": "Strict",
     "MAX_AGE": int(SIMPLE_JWT["REFRESH_TOKEN_LIFETIME"].total_seconds()),
-    "SECURE": env.bool("REFRESH_COOKIE_SECURE", default=False),
+    "SECURE": env.bool("REFRESH_COOKIE_SECURE", default=True),
 }
 
 # ===== Nghiệp vụ =====

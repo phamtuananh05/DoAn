@@ -122,31 +122,115 @@ def test_import_keeps_csv_author_order(write_csv, media_root):
     ) == [0, 1]
 
 
-def test_reimport_changes_author_order(write_csv, media_root):
+def test_reimport_with_update_changes_author_order(write_csv, media_root):
     import_books_from_csv(write_csv([make_row(title="Sách chung", authors="Tác giả A;Tác giả B")]))
     result = import_books_from_csv(
-        write_csv([make_row(title="Sách chung", authors="Tác giả B;Tác giả A")])
+        write_csv([make_row(title="Sách chung", authors="Tác giả A;Tác giả B;Tác giả C")]),
+        update=True,
     )
     assert (result.created, result.updated) == (0, 1)
-    assert author_names(Book.objects.get()) == ["Tác giả B", "Tác giả A"]
+    assert author_names(Book.objects.get()) == ["Tác giả A", "Tác giả B", "Tác giả C"]
 
 
-def test_reimport_updates_without_duplicates(write_csv, media_root):
-    path = write_csv([make_row()])
-    import_books_from_csv(path)
-    slug = Book.objects.get().slug
+def admin_edit(book, **fields):
+    """Mô phỏng quản trị viên sửa sách sau khi nhập."""
+    for name, value in fields.items():
+        setattr(book, name, value)
+    book.save()
+    book.refresh_from_db()
+    return book
 
-    path = write_csv([make_row(price="99000", stock="7", categories="Tâm lý học")])
+
+def test_reimport_keeps_existing_books_unchanged(write_csv, media_root):
+    import_books_from_csv(write_csv([make_row()]))
+    book = admin_edit(
+        Book.objects.get(), price=120000, stock=3, cover_image="covers/admin.jpg", is_active=False
+    )
+    updated_at = book.updated_at
+
+    path = write_csv(
+        [
+            make_row(price="99000", stock="7", categories="Tâm lý học", description="Mô tả mới."),
+            make_row(title="Sách mới", authors="Tác giả mới"),
+        ]
+    )
     result = import_books_from_csv(path)
 
-    assert (result.created, result.updated) == (0, 1)
-    book = Book.objects.get()
+    assert (result.created, result.updated, result.skipped) == (1, 0, 1)
+    book.refresh_from_db()
+    assert (book.price, book.stock, book.cover_image.name) == (120000, 3, "covers/admin.jpg")
+    assert book.is_active is False
+    assert book.description == LONG_DESCRIPTION
+    assert {c.name for c in book.categories.all()} == {"Kỹ năng sống", "Tâm lý học"}
+    assert book.updated_at == updated_at
+    assert Book.objects.filter(title="Sách mới").exists()
+
+
+def test_reimport_with_update_changes_content_only(write_csv, media_root, tmp_path):
+    import_books_from_csv(write_csv([make_row()]))
+    book = admin_edit(
+        Book.objects.get(), price=120000, stock=3, cover_image="covers/admin.jpg", is_active=False
+    )
+    slug = book.slug
+    covers = tmp_path / "covers"
+    covers.mkdir()
+    (covers / "csv.jpg").write_bytes(b"anh")
+
+    new_description = LONG_DESCRIPTION + " Bản cập nhật."
+    path = write_csv(
+        [
+            make_row(
+                price="99000",
+                stock="7",
+                categories="Tâm lý học",
+                publisher="NXB Trẻ",
+                pages="400",
+                description=new_description,
+                cover_image="csv.jpg",
+            )
+        ]
+    )
+    with pytest.MonkeyPatch.context() as mp:
+        notified = []
+        mp.setattr(
+            "catalog.services.notify_books_content_changed_on_commit",
+            lambda ids: notified.append(list(ids)),
+        )
+        result = import_books_from_csv(path, update=True)
+
+    assert (result.created, result.updated, result.skipped) == (0, 1, 0)
+    book.refresh_from_db()
     assert book.slug == slug
-    assert book.price == 99000
-    assert book.stock == 7
+    assert book.description == new_description
+    assert book.publisher.name == "NXB Trẻ"
+    assert book.pages == 400
     assert [c.name for c in book.categories.all()] == ["Tâm lý học"]
+    # Không bao giờ ghi đè giá, tồn kho, ảnh bìa, trạng thái bán
+    assert (book.price, book.stock, book.cover_image.name) == (120000, 3, "covers/admin.jpg")
+    assert book.is_active is False
+    assert not (media_root / "covers" / "csv.jpg").exists()
+    assert notified == [[book.id]]
     assert Author.objects.count() == 1
+
+
+def test_reimport_with_update_unchanged_book_is_skipped(write_csv, media_root):
+    path = write_csv([make_row()])
+    import_books_from_csv(path)
+    updated_at = Book.objects.get().updated_at
+
+    result = import_books_from_csv(path, update=True)
+
+    assert (result.created, result.updated, result.skipped) == (0, 0, 1)
+    assert Book.objects.get().updated_at == updated_at
     assert Publisher.objects.count() == 1
+
+
+def test_command_update_flag(write_csv, media_root, capsys):
+    path = write_csv([make_row()])
+    call_command("import_books", str(path))
+    call_command("import_books", str(path), "--update")
+    out = capsys.readouterr().out
+    assert "1 sách đã có giữ nguyên" in out
 
 
 def test_same_title_different_first_author_is_new_book(write_csv, media_root):

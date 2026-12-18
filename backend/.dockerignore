@@ -1,4 +1,5 @@
 __pycache__/
+**/__pycache__/
 *.pyc
 .pytest_cache/
 .ruff_cache/
@@ -6,3 +7,7 @@ __pycache__/
 .env
 media/
 artifacts/
+# Thêm ở B23: dữ liệu gắn qua volume, kết quả đo độ bao phủ
+data/
+htmlcov/
+.coverage
