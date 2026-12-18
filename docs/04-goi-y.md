@@ -392,6 +392,39 @@ Mọi thứ học từ hành vi chỉ tính từ tập huấn luyện: điểm q
 
 Biểu đồ: font DejaVu Sans (đủ dấu tiếng Việt), dpi 200, giá trị ghi trên đầu cột, số thập phân dùng dấu phẩy. Kết quả chạy trên dữ liệu mô phỏng được commit làm bằng chứng cho Chương 3; kết quả và nhận xét ở `docs/nhat-ky/B21.md`.
 
+### 11.6. Thử nghiệm top-N có tập kiểm định (B21c)
+
+Script `python manage.py evaluate_topn [--output-dir reports/] [--seed N]` (code ở `recommendations/evaluation_topn.py`, ghi file ở `evaluation_topn_report.py`). Mục đích: thử các biến thể CF hợp với bài toán top-N trên hành vi ngầm (SVD của Surprise tối ưu RMSE, không tối ưu danh sách; Cremonesi, Koren, Turrin, RecSys 2010) và lưới α của Hybrid, **không dùng tập kiểm tra để chọn**. Chỉ đọc DB như mục 11, không đổi mô hình đang dùng hay settings của hệ thống; tất định (`EVAL_SEED`).
+
+**Giao thức train' / validation / test:**
+
+1. Mốc `T` như mục 11.1. Trong các dòng **trước `T`**, sắp xếp theo `(created_at, id)`, mốc `T_val` là `created_at` của dòng ở vị trí `floor(n_train × (1 − EVAL_VALIDATION_RATIO))` (0,2). Dòng trước `T_val` là **train'**, dòng trong `[T_val, T)` là **validation**. Cặp validation chỉ gồm cặp mới (không có dòng trước `T_val`), như cặp kiểm tra ở mục 11.1.
+2. **Giai đoạn chọn** chỉ nhận phần chia của các dòng trước `T`: mọi mô hình học trên train' (điểm, ma trận, SVD, PureSVD, hồ sơ CB, `n`, Popularity với mốc `T_val`); mọi lựa chọn quyết định trên validation.
+   - Bước 1, chọn biến thể CF (danh sách CF thuần).
+   - Bước 2, với CF đã chọn, chọn α cho nhóm 5–19 sách và nhóm ≥ 20 sách trên lưới `EVAL_HYBRID_ALPHA_GRID` (0,0…1,0); nhóm dưới 5 sách và người không có trong mô hình CF giữ α = 1,0.
+   - **Tiêu chí:** P@10 (sách liên quan: mọi tương tác, mọi người được đánh giá); bằng nhau thì R@10; vẫn bằng thì cấu hình đứng trước. Mốc so sánh (SVD của Surprise, α hiện tại 0,7 / 0,4) luôn đứng đầu, nên không biến thể nào hơn thì giữ cấu hình hiện tại.
+3. **Đánh giá cuối:** học lại cấu hình đã chọn trên mọi dòng trước `T`, đánh giá trên tập kiểm tra **đúng một lần**, cùng quy trình xếp hạng mục 11.3. Bảng kiểm tra gồm Popularity, CB, CF (SVD hiện tại), CF (biến thể chọn), Hybrid (cấu hình hiện tại), Hybrid (cấu hình chọn).
+
+**Biến thể CF** (cùng ma trận đã lọc 5/5 của mục 4.3, nên cùng tập người dùng đủ điều kiện CF):
+
+| Biến thể | Điểm(u, i) |
+|---|---|
+| SVD của Surprise (`SVD_PARAMS`, mốc so sánh) | `r̂(u, i)` (mục 4.1) |
+| PureSVD, điểm 1–5 hoặc nhị phân, `f` ∈ `EVAL_PURESVD_FACTORS` | Ma trận người dùng × sách, ô trống = 0 (nhị phân: có tương tác = 1). `TruncatedSVD(n_components=f, algorithm="arpack")` của scikit-learn; điểm là hàng `u` của tích tái tạo `R·Vᵀ·V` |
+| Theo vector sách `q_i` của SVD | `Σ_j w_uj · max(0, cos(q_i, q_j))` trên các sách `j` người dùng đã tương tác, `w_uj` là điểm quan tâm (giống *"Người đọc sách này cũng thích"*, chỉ cộng cosine > 0) |
+
+**Đầu ra trong `reports/`:**
+
+| File | Nội dung |
+|---|---|
+| `topn.json` | Mốc `T_val`, `T`, số liệu chia, ma trận, mọi kết quả validation, cấu hình được chọn, 5 tổ hợp α tốt nhất và cấu hình hiện tại kèm chênh lệch, bảng kiểm tra |
+| `topn_validation_cf.csv` | Biến thể CF × định nghĩa liên quan → P@10, R@10, độ phủ |
+| `topn_validation_hybrid.csv` | Mọi tổ hợp (α 5–19, α ≥ 20) → P@10, R@10 toàn bộ và theo nhóm |
+| `topn_test.csv` | 6 phương pháp × định nghĩa liên quan trên tập kiểm tra |
+| `topn_validation_cf.png`, `topn_test.png` | P@10, R@10 (định nghĩa chính) trên validation và trên tập kiểm tra |
+
+Kết quả và nhận xét ở `docs/nhat-ky/B21c.md`. Lệnh không áp dụng cấu hình đã chọn vào hệ thống; áp dụng hay không do người dùng quyết định.
+
 ## 12. Tham số cấu hình
 
 Toàn bộ tham số khai báo tập trung trong `settings.RECOMMENDER`:
@@ -436,3 +469,4 @@ Toàn bộ tham số khai báo tập trung trong `settings.RECOMMENDER`:
 | Số bản mô hình cũ giữ lại khi dọn file (`ARTIFACTS_KEEP_PREVIOUS`) | 3 (ngoài mô hình đang dùng) |
 | Đánh giá: tỷ lệ tập kiểm tra, số gợi ý, ngưỡng liên quan phụ (`EVAL_TEST_RATIO`, `EVAL_K`, `EVAL_RELEVANT_MIN_SCORE`) | 0,2 / 10 / 3 (mục 11) |
 | Tinh chỉnh SVD (`EVAL_CV_FOLDS`, `EVAL_SEED`, `EVAL_SVD_PARAM_GRID`) | 3 lượt, seed 42; `n_factors` 10/20/50/100, `reg_all` 0,02/0,05/0,1/0,2/0,4, `n_epochs` 20/50, `lr_all` 0,001/0,002/0,005/0,01 (160 tổ hợp) |
+| Thử nghiệm top-N (`EVAL_VALIDATION_RATIO`, `EVAL_PURESVD_FACTORS`, `EVAL_HYBRID_ALPHA_GRID`) | 0,2 dòng cuối của phần huấn luyện làm validation; PureSVD `f` = 10/20/50/100; α 0,0…1,0 bước 0,1 (mục 11.6; chỉ dùng cho `evaluate_topn`) |

@@ -108,6 +108,7 @@ docker compose exec backend python manage.py generate_simulated_data   # --users
 docker compose exec backend python manage.py clear_simulated_data
 docker compose exec backend python manage.py train_recommender --model tfidf   # huấn luyện ngay, ghi model_training_runs (tfidf / svd / all)
 docker compose exec backend python manage.py evaluate_recommender   # ghi JSON, CSV, PNG vào reports/; --no-tune bỏ GridSearchCV; chỉ đọc DB
+docker compose exec backend python manage.py evaluate_topn   # B21c: chọn biến thể CF, α trên validation, đánh giá test một lần; ghi reports/topn_*; chỉ đọc DB
 docker compose exec backend python manage.py setup_demo
 
 # Kiểm thử

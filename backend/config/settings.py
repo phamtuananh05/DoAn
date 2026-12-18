@@ -274,6 +274,11 @@ RECOMMENDER = {
         "n_epochs": [20, 50],
         "lr_all": [0.001, 0.002, 0.005, 0.01],
     },
+    # Thử nghiệm top-N (B21c, mục 11.6): chia tiếp phần huấn luyện theo thời gian, 20% dòng cuối
+    # làm tập kiểm định để chọn biến thể CF và α; chỉ dùng cho `evaluate_topn`
+    "EVAL_VALIDATION_RATIO": 0.2,
+    "EVAL_PURESVD_FACTORS": [10, 20, 50, 100],
+    "EVAL_HYBRID_ALPHA_GRID": [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0],
 }
 
 

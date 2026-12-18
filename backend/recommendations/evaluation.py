@@ -132,9 +132,19 @@ def split_interactions(test_ratio: float | None = None) -> Split:
     """
     if test_ratio is None:
         test_ratio = settings.RECOMMENDER["EVAL_TEST_RATIO"]
-    times = list(
-        UserInteraction.objects.order_by("created_at", "id").values_list("created_at", flat=True)
-    )
+    return split_by_time(test_ratio)
+
+
+def split_by_time(test_ratio: float, end: datetime | None = None) -> Split:
+    """Chia các dòng có `created_at < end` (None: mọi dòng) theo một mốc thời gian chung.
+
+    B21c dùng `end = T` để tách tập kiểm định (validation) từ phần huấn luyện: dòng từ `end` trở
+    đi (tập kiểm tra) không được đọc ở bất kỳ bước nào.
+    """
+    qs = UserInteraction.objects.all()
+    if end is not None:
+        qs = qs.filter(created_at__lt=end)
+    times = list(qs.order_by("created_at", "id").values_list("created_at", flat=True))
     n = len(times)
     if n < 2:
         raise EvaluationError("Cần ít nhất 2 dòng tương tác để chia tập huấn luyện/kiểm tra.")
@@ -146,7 +156,7 @@ def split_interactions(test_ratio: float | None = None) -> Split:
 
     train_scores = interest_scores(before=cutoff)
     train_pairs = {(s.user_id, s.book_id) for s in train_scores}
-    test_all = {(s.user_id, s.book_id): s.score for s in interest_scores(since=cutoff)}
+    test_all = {(s.user_id, s.book_id): s.score for s in interest_scores(since=cutoff, before=end)}
     test_scores = {k: v for k, v in test_all.items() if k not in train_pairs}
     return Split(
         cutoff=cutoff,
@@ -323,14 +333,17 @@ def rank_hybrid(
     cf: dict[int, float],
     in_svd: bool,
     exclude: set[int],
+    alpha: float | None = None,
 ) -> tuple[list[int], str | None, float]:
     """Quy trình "Dành cho bạn" (mục 5.3) trên dữ liệu huấn luyện.
 
     α theo số sách đã tương tác trong tập huấn luyện; ứng viên là top CB ∪ top CF; Min-Max;
     thiếu thì bổ sung CB (mọi sách) → Preference → Popularity. Không lọc tồn kho, không giới hạn
     tác giả (so sánh thuần thuật toán). Trả (danh sách, source của bước xếp hạng, α).
+    `alpha`: α thử nghiệm (B21c, lưới α); None thì theo `hybrid.hybrid_alpha` (settings).
     """
-    alpha = hybrid.hybrid_alpha(num_books, in_svd)
+    if alpha is None:
+        alpha = hybrid.hybrid_alpha(num_books, in_svd)
     allowed = ctx.candidates - exclude
     cf = cf if alpha < 1 else {}
     limit = ctx.candidates_per_method

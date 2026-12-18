@@ -260,6 +260,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - *Tài liệu:* `04-goi-y.md` mục 11.
   - *Tiêu chí:* có bảng so sánh 4 phương pháp dùng được cho Chương 3.
   - *Bổ sung* (kế hoạch ở `docs/ke-hoach-B21b.md`, đã xóa sau khi làm): **B21b** sửa thiên lệch thời gian của dữ liệu mô phỏng (lượt xem đầu rải đều, không phụ thuộc độ sâu phễu; bước rơi vào tương lai thì dừng), sinh lại dữ liệu và đánh giá lại; giữ `SVD_PARAMS` mặc định. Nhật ký `nhat-ky/B21b.md`.
+  - *Bổ sung* (kế hoạch ở `docs/ke-hoach-B21c.md`): **B21c** thử biến thể CF cho top-N (PureSVD điểm 1–5/nhị phân, điểm theo `q_i`) và lưới α của Hybrid, chọn trên tập kiểm định tách từ phần huấn luyện (train'/validation), đánh giá cấu hình đã chọn trên tập kiểm tra một lần; lệnh `evaluate_topn`, `04-goi-y.md` mục 11.6. Chưa áp dụng vào hệ thống thật (chờ người dùng quyết định). Nhật ký `nhat-ky/B21c.md`.
 
 - [ ] **B22. Kiểm thử tổng thể**
   - Bổ sung test còn thiếu cho các luồng chính; viết `docs/07-kiem-thu.md` gồm các kịch bản kiểm thử và kết quả.

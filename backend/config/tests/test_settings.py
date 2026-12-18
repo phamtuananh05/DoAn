@@ -94,3 +94,6 @@ def test_recommender_params():
         "n_epochs": [20, 50],
         "lr_all": [0.001, 0.002, 0.005, 0.01],
     }
+    assert rec["EVAL_VALIDATION_RATIO"] == 0.2
+    assert rec["EVAL_PURESVD_FACTORS"] == [10, 20, 50, 100]
+    assert rec["EVAL_HYBRID_ALPHA_GRID"] == [round(0.1 * i, 1) for i in range(11)]

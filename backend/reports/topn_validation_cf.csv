@@ -1,0 +1,21 @@
+key,label,family,params,chosen,relevance,users,precision_at_10,recall_at_10,coverage
+svd,SVD (Surprise),svd,lr_all=0.005;n_epochs=20;n_factors=50;random_state=42;reg_all=0.02,0,all,287,0.0446,0.0862,0.4037
+svd,SVD (Surprise),svd,lr_all=0.005;n_epochs=20;n_factors=50;random_state=42;reg_all=0.02,0,min_score,243,0.0251,0.0954,0.3975
+puresvd_rating_10,"PureSVD (điểm 1–5, f = 10)",puresvd,factors=10;values=rating,0,all,287,0.1704,0.3484,0.7143
+puresvd_rating_10,"PureSVD (điểm 1–5, f = 10)",puresvd,factors=10;values=rating,0,min_score,243,0.0979,0.4137,0.7143
+puresvd_rating_20,"PureSVD (điểm 1–5, f = 20)",puresvd,factors=20;values=rating,0,all,287,0.1502,0.2861,0.8012
+puresvd_rating_20,"PureSVD (điểm 1–5, f = 20)",puresvd,factors=20;values=rating,0,min_score,243,0.0835,0.3378,0.795
+puresvd_rating_50,"PureSVD (điểm 1–5, f = 50)",puresvd,factors=50;values=rating,0,all,287,0.0983,0.1961,0.9441
+puresvd_rating_50,"PureSVD (điểm 1–5, f = 50)",puresvd,factors=50;values=rating,0,min_score,243,0.0531,0.2316,0.9441
+puresvd_rating_100,"PureSVD (điểm 1–5, f = 100)",puresvd,factors=100;values=rating,0,all,287,0.0432,0.0827,0.9752
+puresvd_rating_100,"PureSVD (điểm 1–5, f = 100)",puresvd,factors=100;values=rating,0,min_score,243,0.0198,0.0761,0.9752
+puresvd_binary_10,"PureSVD (nhị phân, f = 10)",puresvd,factors=10;values=binary,1,all,287,0.1815,0.355,0.8323
+puresvd_binary_10,"PureSVD (nhị phân, f = 10)",puresvd,factors=10;values=binary,1,min_score,243,0.0951,0.3841,0.8012
+puresvd_binary_20,"PureSVD (nhị phân, f = 20)",puresvd,factors=20;values=binary,0,all,287,0.1707,0.3314,0.9006
+puresvd_binary_20,"PureSVD (nhị phân, f = 20)",puresvd,factors=20;values=binary,0,min_score,243,0.0881,0.3517,0.8882
+puresvd_binary_50,"PureSVD (nhị phân, f = 50)",puresvd,factors=50;values=binary,0,all,287,0.1038,0.1835,0.9627
+puresvd_binary_50,"PureSVD (nhị phân, f = 50)",puresvd,factors=50;values=binary,0,min_score,243,0.0543,0.2209,0.9627
+puresvd_binary_100,"PureSVD (nhị phân, f = 100)",puresvd,factors=100;values=binary,0,all,287,0.0467,0.0861,0.9565
+puresvd_binary_100,"PureSVD (nhị phân, f = 100)",puresvd,factors=100;values=binary,0,min_score,243,0.023,0.0964,0.9503
+svd_item,SVD theo vector sách q_i,svd_item,cosine=positive;weights=interest_score,0,all,287,0.0474,0.083,1.0
+svd_item,SVD theo vector sách q_i,svd_item,cosine=positive;weights=interest_score,0,min_score,243,0.03,0.1133,1.0
