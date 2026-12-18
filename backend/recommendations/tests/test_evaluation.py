@@ -255,7 +255,7 @@ def test_hidden_books_are_not_candidates(corpus):
 
 @pytest.mark.parametrize(
     ("num_books", "in_svd", "alpha"),
-    [(3, True, 1.0), (5, True, 0.7), (19, True, 0.7), (20, True, 0.4), (30, False, 1.0)],
+    [(3, True, 1.0), (5, True, 0.5), (19, True, 0.5), (20, True, 0.2), (30, False, 1.0)],
 )
 def test_hybrid_alpha_from_train_count(num_books, in_svd, alpha):
     ctx = make_context([1, 2, 3, 4], [4, 3, 2, 1])
@@ -291,16 +291,42 @@ def test_evaluate_is_deterministic(dataset):
     assert first["svd_available"]
     assert first["tuning"]["combinations"] == 4
     assert first["users"]["evaluated"] > 0
+    # Bảng P/R: 4 phương pháp theo cấu hình hệ thống (B21d), không có cấu hình đã chỉnh
     methods = {(r["method"], r["config"]) for r in first["metrics"]}
     assert methods == {
         (ev.POPULARITY, ev.NO_SVD),
         (ev.CB, ev.NO_SVD),
-        (ev.CF, ev.DEFAULT),
-        (ev.CF, ev.TUNED),
-        (ev.HYBRID, ev.DEFAULT),
-        (ev.HYBRID, ev.TUNED),
+        (ev.CF, ev.SYSTEM),
+        (ev.HYBRID, ev.SYSTEM),
     }
-    assert {r["model"] for r in first["rmse"]} == {"global_mean", "bias_only", "svd"}
+    assert first["puresvd_params"]["factors"] >= 1
+    assert first["hybrid_alpha"] == {"low": 1.0, "mid": 0.5, "high": 0.2}
+    # Bảng RMSE (SVD Surprise) vẫn có mặc định và đã chỉnh
+    assert {(r["model"], r["config"]) for r in first["rmse"]} == {
+        ("global_mean", ev.NO_SVD),
+        ("bias_only", ev.DEFAULT),
+        ("svd", ev.DEFAULT),
+        ("bias_only", ev.TUNED),
+        ("svd", ev.TUNED),
+    }
+
+
+def test_pr_table_uses_puresvd_scores(dataset, monkeypatch):
+    """CF, Hybrid trong bảng P/R dùng `user_cf_scores` (PureSVD); r̂ không được gọi."""
+    calls = {"cf": 0}
+    real = collaborative.user_cf_scores
+
+    def counting(*args, **kwargs):
+        calls["cf"] += 1
+        return real(*args, **kwargs)
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("Bảng P/R không dùng r̂")
+
+    monkeypatch.setattr(collaborative, "user_cf_scores", counting)
+    monkeypatch.setattr(collaborative, "rating_estimates", forbidden)
+    result = ev.evaluate(tune=False)
+    assert calls["cf"] == result["users"]["in_svd_model"] > 0
 
 
 def test_evaluate_is_read_only(dataset, _artifacts_dir):
@@ -342,7 +368,7 @@ def test_command_without_svd_data(corpus, tmp_path):
     assert result["notes"]
     cf = [r for r in result["metrics"] if r["method"] == ev.CF]
     assert cf and all(r["precision_at_k"] == 0 for r in cf)
-    assert result["hybrid_alpha_users"]["default"] == {"1.0": result["users"]["evaluated"]}
+    assert result["hybrid_alpha_users"] == {"1.0": result["users"]["evaluated"]}
     for name in OUTPUT_FILES:
         assert (out / name).exists()
 

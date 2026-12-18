@@ -28,7 +28,7 @@ class Command(BaseCommand):
         parser.add_argument(
             "--no-tune",
             action="store_true",
-            help="Bỏ bước tinh chỉnh SVD bằng GridSearchCV (chạy nhanh).",
+            help="Bỏ bước tinh chỉnh SVD bằng GridSearchCV cho bảng RMSE (chạy nhanh).",
         )
         parser.add_argument(
             "--seed",
@@ -64,21 +64,26 @@ class Command(BaseCommand):
         )
         out(
             f"Người dùng được đánh giá {users['evaluated']} "
-            f"(có trong mô hình SVD: {users['in_svd_model']})"
+            f"(có trong mô hình CF: {users['in_svd_model']})"
         )
         for note in result["notes"]:
             out(self.style.WARNING(note))
         tuning = result["tuning"]
         if tuning:
             out(
-                f"GridSearchCV ({tuning['combinations']} tổ hợp, {tuning['folds']} lượt): "
+                f"GridSearchCV cho RMSE ({tuning['combinations']} tổ hợp, {tuning['folds']} lượt): "
                 f"tốt nhất {tuning['best_params']} RMSE CV {tuning['best_cv_rmse']}; "
                 f"mặc định RMSE CV {tuning['default_cv_rmse']}"
+            )
+        if result["puresvd_params"]:
+            out(
+                f"Bảng P/R theo cấu hình hệ thống: CF = PureSVD {result['puresvd_params']}; "
+                f"α = {result['hybrid_alpha']}"
             )
         min_score = result["relevant_min_score"]
         for group, group_label in (
             (ev.GROUP_ALL, "(a) mọi người dùng"),
-            (ev.GROUP_CF, "(b) người dùng có trong mô hình SVD"),
+            (ev.GROUP_CF, "(b) người dùng có trong mô hình CF"),
         ):
             for relevance in (ev.REL_ALL, ev.REL_MIN_SCORE):
                 rows = [

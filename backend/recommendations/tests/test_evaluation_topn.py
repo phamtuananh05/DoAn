@@ -93,6 +93,16 @@ def test_select_best_precision_then_recall_then_order():
         topn.select_best([])
 
 
+def test_reference_alphas_fixed_to_b21(settings):
+    """α mốc lấy từ EVAL_TOPN_REFERENCE_ALPHA, không theo HYBRID_ALPHA đang dùng."""
+    assert topn.reference_alphas() == (0.7, 0.4)
+    settings.RECOMMENDER = {
+        **settings.RECOMMENDER,
+        "HYBRID_ALPHA": {"low": 1.0, "mid": 0.3, "high": 0.1},
+    }
+    assert topn.reference_alphas() == (0.7, 0.4)
+
+
 def test_alpha_combos_current_first():
     grid = [round(0.1 * i, 1) for i in range(11)]
     combos = topn.alpha_combos(grid, (0.7, 0.4))
@@ -115,7 +125,7 @@ def test_rank_hybrid_alpha_override():
     assert used == 0.0
     assert ids[0] == 2  # chỉ CF
     _, _, default = ev.rank_hybrid(ctx, 1, 30, cb, cf, True, set())
-    assert default == 0.4  # không truyền α thì theo settings
+    assert default == 0.2  # không truyền α thì theo settings (HYBRID_ALPHA từ B21d)
 
 
 # ===== Mô hình tính tay =====
@@ -252,27 +262,56 @@ def test_run_is_deterministic_and_reports_choice(dataset, small_topn):  # noqa: 
     assert [r["method"] for r in first["test"]["methods"]] == list(topn.TEST_METHODS)
 
 
-def test_current_config_matches_b21_on_test(dataset, small_topn):  # noqa: F811
-    """Dòng "hiện tại" của bảng kiểm tra trùng kết quả B21 (cùng quy trình xếp hạng)."""
+def test_test_rows_match_b21_and_reference(dataset, small_topn):  # noqa: F811
+    """Bảng kiểm tra: Popularity, CB trùng B21; dòng mốc B21 trùng xếp hạng bằng r̂ của SVD
+    (`rating_estimates`) với α 0,7 / 0,4, dù hệ thống đã dùng PureSVD và α mới (B21d)."""
     result = topn.run()
+    rows = {r["method"]: r["metrics"][ev.REL_ALL] for r in result["test"]["methods"]}
     b21 = ev.evaluate(tune=False)
     pick = {
         (r["method"], r["config"]): r
         for r in b21["metrics"]
         if r["group"] == ev.GROUP_ALL and r["relevance"] == ev.REL_ALL
     }
-    mapping = {
-        "popularity": (ev.POPULARITY, ev.NO_SVD),
-        "cb": (ev.CB, ev.NO_SVD),
-        "cf_current": (ev.CF, ev.DEFAULT),
-        "hybrid_current": (ev.HYBRID, ev.DEFAULT),
+    for method, key in (("popularity", ev.POPULARITY), ("cb", ev.CB)):
+        expected = pick[(key, ev.NO_SVD)]
+        assert round(rows[method]["precision_at_k"], 4) == expected["precision_at_k"]
+        assert round(rows[method]["recall_at_k"], 4) == expected["recall_at_k"]
+
+    # Tính lại trực tiếp dòng mốc
+    split = ev.split_interactions()
+    fold = topn.prepare_fold(split, content_based.build_tfidf_model())
+    svd_model, _ = collaborative.fit_svd(fold.matrix)
+
+    def estimates(u):
+        return collaborative.rating_estimates(u.user_id, svd_model) if u.in_model else {}
+
+    def alpha_of(u):
+        group = topn.alpha_group(u.num_books, u.in_model)
+        return {topn.LOW: 1.0, topn.MID: 0.7, topn.HIGH: 0.4}[group]
+
+    cf_lists = {u.user_id: ev.rank_cf(fold.ctx, estimates(u), u.exclude) for u in fold.users}
+    hybrid_lists = {
+        u.user_id: ev.rank_hybrid(
+            fold.ctx,
+            u.user_id,
+            u.num_books,
+            u.cb,
+            estimates(u),
+            u.in_model,
+            u.exclude,
+            alpha=alpha_of(u),
+        )[0]
+        for u in fold.users
     }
-    for row in result["test"]["methods"]:
-        if row["method"] in mapping:
-            expected = pick[mapping[row["method"]]]
-            main = row["metrics"][ev.REL_ALL]
-            assert main["precision_at_k"] == expected["precision_at_k"]
-            assert main["recall_at_k"] == expected["recall_at_k"]
+    expected_cf = topn.score_lists(fold, cf_lists)[ev.REL_ALL]
+    expected_hybrid = topn.score_lists(fold, hybrid_lists)[ev.REL_ALL]
+    for method, expected in (("cf_current", expected_cf), ("hybrid_current", expected_hybrid)):
+        assert rows[method]["precision_at_k"] == round(expected["precision_at_k"], 4)
+        assert rows[method]["recall_at_k"] == round(expected["recall_at_k"], 4)
+    labels = {r["method"]: r["label"] for r in result["test"]["methods"]}
+    assert labels["cf_current"] == "CF: SVD (B21)"
+    assert labels["hybrid_current"] == "Hybrid: SVD, α 0,7 / 0,4 (B21)"
 
 
 def test_run_is_read_only(dataset, small_topn, _artifacts_dir):  # noqa: F811

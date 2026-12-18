@@ -39,12 +39,12 @@ RELEVANCE_LABELS = {
 }
 GROUP_LABELS = {
     ev.GROUP_ALL: "mọi người dùng được đánh giá",
-    ev.GROUP_CF: "người dùng có trong mô hình SVD",
+    ev.GROUP_CF: "người dùng có trong mô hình CF",
 }
 RMSE_LABELS = {
     "global_mean": "Trung bình toàn cục",
     "bias_only": "Chỉ có độ lệch",
-    "svd": "SVD",
+    "svd": "SVD (Surprise)",
 }
 
 
@@ -172,7 +172,7 @@ def precision_recall_chart(result: dict, group: str, path: Path) -> None:
         )
         peak = max([peak, *values])
     ax.set_xticks(list(positions), labels, fontsize=8.5)
-    ax.set_ylim(0, peak * 1.18 if peak else 1)
+    ax.set_ylim(0, peak * 1.25 if peak else 1)
     ax.set_ylabel("Giá trị trung bình theo người dùng", color=TEXT_COLOR)
     ax.set_title(
         f"Precision@{k} và Recall@{k} — {GROUP_LABELS[group]} ({users} người)\n"
@@ -180,7 +180,8 @@ def precision_recall_chart(result: dict, group: str, path: Path) -> None:
         color=TEXT_COLOR,
         fontsize=10.5,
     )
-    ax.legend(frameon=False, labelcolor=TEXT_COLOR, loc="upper right")
+    # Góc trái: cột Popularity thấp nên chú thích không đè lên nhãn giá trị
+    ax.legend(frameon=False, labelcolor=TEXT_COLOR, loc="upper left", ncol=2)
     _save(fig, path)
 
 

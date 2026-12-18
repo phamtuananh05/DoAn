@@ -198,6 +198,9 @@ RECOMMENDER = {
         "reg_all": 0.02,
         "random_state": 42,
     },
+    # PureSVD (B21d, chọn ở B21c): điểm xếp hạng "Dành cho bạn"; ma trận nhị phân (có tương tác = 1,
+    # ô trống = 0), 10 nhân tố; cùng lần huấn luyện và cùng file với SVD ở trên
+    "PURESVD_PARAMS": {"n_factors": 10, "binary": True, "random_state": 42},
     # Ngưỡng huấn luyện, tính sau khi lọc ma trận
     "SVD_MIN_USERS": 50,
     "SVD_MIN_PAIRS": 1000,
@@ -206,8 +209,8 @@ RECOMMENDER = {
     "CF_MIN_BOOK_USERS": 5,
     # Số sách hiển thị ở "Người đọc sách này cũng thích" (mục 7)
     "ALSO_LIKED_LIMIT": 8,
-    # Hybrid: alpha theo số sách đã tương tác n (n < 5 / 5 ≤ n < 20 / n ≥ 20)
-    "HYBRID_ALPHA": {"low": 1.0, "mid": 0.7, "high": 0.4},
+    # Hybrid: alpha theo số sách đã tương tác n (n < 5 / 5 ≤ n < 20 / n ≥ 20); mid, high chọn ở B21c
+    "HYBRID_ALPHA": {"low": 1.0, "mid": 0.5, "high": 0.2},
     "HYBRID_THRESHOLDS": (5, 20),
     "CANDIDATES_PER_METHOD": 100,
     "MAX_BOOKS_PER_AUTHOR": 3,
@@ -279,6 +282,8 @@ RECOMMENDER = {
     "EVAL_VALIDATION_RATIO": 0.2,
     "EVAL_PURESVD_FACTORS": [10, 20, 50, 100],
     "EVAL_HYBRID_ALPHA_GRID": [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0],
+    # Cấu hình mốc của B21c (α trước B21d), để `evaluate_topn` chạy lại cho đúng kết quả đã báo cáo
+    "EVAL_TOPN_REFERENCE_ALPHA": {"mid": 0.7, "high": 0.4},
 }
 
 

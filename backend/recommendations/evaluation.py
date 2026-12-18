@@ -11,6 +11,9 @@
   hình trong `artifacts/`. TF-IDF (nội dung sách) dựng lại trong bộ nhớ.
 - **Chỉ đọc DB:** không ghi file mô hình, không tạo `model_training_runs`, không đổi mô hình
   đang dùng.
+- **Cấu hình (B21d):** bảng Precision/Recall đánh giá đúng cấu hình hệ thống: CF là điểm PureSVD
+  (`collaborative.user_cf_scores`), Hybrid theo `HYBRID_ALPHA`. Bảng RMSE đánh giá SVD của
+  Surprise (r̂), gồm tham số mặc định và tham số tinh chỉnh bằng GridSearchCV (chỉ cho RMSE).
 """
 
 import math
@@ -44,13 +47,15 @@ METHODS = (POPULARITY, CB, CF, HYBRID)
 METHOD_LABELS = {
     POPULARITY: "Popularity",
     CB: "Content-based",
-    CF: "Collaborative (SVD)",
+    CF: "Collaborative (PureSVD)",
     HYBRID: "Hybrid",
 }
-# Cấu hình SVD: tham số mặc định (`SVD_PARAMS`) và tham số đã tinh chỉnh bằng GridSearchCV.
-# Popularity, CB không dùng SVD nên có cấu hình NO_SVD.
+# Cấu hình SVD của bảng RMSE: tham số mặc định (`SVD_PARAMS`) và tham số đã tinh chỉnh bằng
+# GridSearchCV. Bảng P/R: CF, Hybrid dùng cấu hình hệ thống (SYSTEM: PureSVD, `HYBRID_ALPHA`);
+# Popularity, CB không dùng mô hình CF nên có cấu hình NO_SVD.
 DEFAULT = "default"
 TUNED = "tuned"
+SYSTEM = "system"
 NO_SVD = "none"
 # Định nghĩa sách liên quan: mọi tương tác mới trong tập kiểm tra (chính, theo đề cương) và chỉ
 # sách có điểm quan tâm ≥ EVAL_RELEVANT_MIN_SCORE (phụ, yêu thích/giỏ/mua/đánh giá ≥ 3 sao)
@@ -381,15 +386,19 @@ class Collector:
 
 
 def _svd_models(matrix: RatingMatrix, tuned_params: dict | None):
-    """SVD và mô hình chỉ có độ lệch (n_factors = 0) cho từng cấu hình, cùng ma trận huấn luyện."""
+    """SVD và mô hình chỉ có độ lệch (n_factors = 0) cho từng cấu hình, cùng ma trận huấn luyện.
+
+    Chỉ mô hình `DEFAULT` (cấu hình hệ thống) có PureSVD, dùng cho bảng P/R; các mô hình khác chỉ
+    dùng cho bảng RMSE.
+    """
     default = dict(settings.RECOMMENDER["SVD_PARAMS"])
     configs = {DEFAULT: default}
     if tuned_params is not None:
         configs[TUNED] = {**default, **tuned_params}
     models = {}
     for name, params in configs.items():
-        svd, _ = collaborative.fit_svd(matrix, params)
-        bias, _ = collaborative.fit_svd(matrix, {**params, "n_factors": 0})
+        svd, _ = collaborative.fit_svd(matrix, params, puresvd=None if name == DEFAULT else False)
+        bias, _ = collaborative.fit_svd(matrix, {**params, "n_factors": 0}, puresvd=False)
         models[name] = {"params": params, "svd": svd, "bias_only": bias}
     return models
 
@@ -441,8 +450,9 @@ def _rmse_rows(models: dict, split: Split, matrix: RatingMatrix) -> tuple[list[d
 def evaluate(*, tune: bool = True, seed: int | None = None, progress=None) -> dict:
     """Chạy toàn bộ đánh giá, trả dict kết quả (ghi file ở lệnh `evaluate_recommender`).
 
-    Thiếu dữ liệu cho SVD (ma trận huấn luyện chưa đủ ngưỡng mục 4.3) thì CF không có danh sách
-    (P = R = 0), Hybrid dùng α = 1; kết quả ghi chú `svd_available = False`.
+    `tune`: chạy GridSearchCV cho bảng RMSE (không ảnh hưởng bảng P/R). Thiếu dữ liệu cho SVD
+    (ma trận huấn luyện chưa đủ ngưỡng mục 4.3) thì CF không có danh sách (P = R = 0), Hybrid
+    dùng α = 1; kết quả ghi chú `svd_available = False`.
     """
     started = time.perf_counter()
     rec = settings.RECOMMENDER
@@ -476,7 +486,6 @@ def evaluate(*, tune: bool = True, seed: int | None = None, progress=None) -> di
             tuning = tune_svd(matrix, rec["EVAL_SVD_PARAM_GRID"], rec["EVAL_CV_FOLDS"], seed)
         models = _svd_models(matrix, tuning["best_params"] if tuning else None)
         rmse_rows, rmse_pairs = _rmse_rows(models, split, matrix)
-    configs = list(models) or [DEFAULT]
 
     # Dữ liệu theo người dùng, đều từ tập huấn luyện
     train_by_user = defaultdict(list)
@@ -516,8 +525,9 @@ def evaluate(*, tune: bool = True, seed: int | None = None, progress=None) -> di
         candidates_per_method=rec["CANDIDATES_PER_METHOD"],
     )
 
+    system_model = models[DEFAULT]["svd"] if models else None
     collector = Collector()
-    alphas = defaultdict(lambda: defaultdict(int))
+    alphas = defaultdict(int)
     in_svd_users = 0
     log(f"Đang xếp hạng cho {len(user_ids)} người dùng...")
     for user_id in user_ids:
@@ -526,7 +536,7 @@ def evaluate(*, tune: bool = True, seed: int | None = None, progress=None) -> di
         num_books = len(exclude)
         cb_raw = content_based.user_cb_scores(users[user_id], tfidf, scores=scores)
         cb = {i: s for i, s in cb_raw.items() if s > 0}
-        in_svd = bool(models) and models[DEFAULT]["svd"].has_user(user_id)
+        in_svd = system_model is not None and system_model.has_user(user_id)
         in_svd_users += in_svd
         groups = [GROUP_ALL] + ([GROUP_CF] if in_svd else [])
 
@@ -534,14 +544,11 @@ def evaluate(*, tune: bool = True, seed: int | None = None, progress=None) -> di
             (POPULARITY, NO_SVD): rank_popularity(ctx, exclude),
             (CB, NO_SVD): rank_cb(ctx, cb, exclude),
         }
-        for config in configs:
-            cf = {}
-            if in_svd:
-                cf = collaborative.user_cf_scores(users[user_id], models[config]["svd"])
-            lists[(CF, config)] = rank_cf(ctx, cf, exclude)
-            ids, _, alpha = rank_hybrid(ctx, user_id, num_books, cb, cf, in_svd, exclude)
-            lists[(HYBRID, config)] = ids
-            alphas[config][alpha] += 1
+        cf = collaborative.user_cf_scores(users[user_id], system_model) if in_svd else {}
+        lists[(CF, SYSTEM)] = rank_cf(ctx, cf, exclude)
+        ids, _, alpha = rank_hybrid(ctx, user_id, num_books, cb, cf, in_svd, exclude)
+        lists[(HYBRID, SYSTEM)] = ids
+        alphas[alpha] += 1
 
         for relevance, by_user in relevant.items():
             targets = by_user.get(user_id)
@@ -603,11 +610,10 @@ def evaluate(*, tune: bool = True, seed: int | None = None, progress=None) -> di
             **matrix.summary(),
         },
         "svd_params": {name: entry["params"] for name, entry in models.items()},
+        "puresvd_params": dict(system_model.ps_params) if system_model else None,
+        "hybrid_alpha": dict(rec["HYBRID_ALPHA"]),
         "tuning": tuning,
-        "hybrid_alpha_users": {
-            config: {str(a): n for a, n in sorted(counts.items())}
-            for config, counts in alphas.items()
-        },
+        "hybrid_alpha_users": {str(a): n for a, n in sorted(alphas.items())},
         "metrics": metric_rows,
         "rmse": rmse_rows,
         "rmse_pairs": rmse_pairs,
@@ -622,5 +628,5 @@ def _row_order(key):
         [GROUP_ALL, GROUP_CF].index(group),
         [REL_ALL, REL_MIN_SCORE].index(relevance),
         METHODS.index(method),
-        [NO_SVD, DEFAULT, TUNED].index(config),
+        [NO_SVD, SYSTEM].index(config),
     )

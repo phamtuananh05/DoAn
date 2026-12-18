@@ -1,25 +1,17 @@
 method,method_label,config,relevance,group,users,precision_at_10,recall_at_10,coverage
 popularity,Popularity,none,all,all_users,293,0.0751,0.1039,0.1429
 cb,Content-based,none,all,all_users,293,0.1829,0.2681,0.9068
-cf,Collaborative (SVD) (mặc định),default,all,all_users,293,0.0594,0.0827,0.4286
-cf,Collaborative (SVD) (đã chỉnh),tuned,all,all_users,293,0.0546,0.0748,0.1925
-hybrid,Hybrid (mặc định),default,all,all_users,293,0.1403,0.2171,0.795
-hybrid,Hybrid (đã chỉnh),tuned,all,all_users,293,0.1375,0.2088,0.7764
+cf,Collaborative (PureSVD),system,all,all_users,293,0.2956,0.4348,0.8634
+hybrid,Hybrid,system,all,all_users,293,0.2983,0.4475,0.8882
 popularity,Popularity,none,min_score,all_users,264,0.0405,0.1369,0.1429
 cb,Content-based,none,min_score,all_users,264,0.083,0.2631,0.9068
-cf,Collaborative (SVD) (mặc định),default,min_score,all_users,264,0.0352,0.1041,0.4286
-cf,Collaborative (SVD) (đã chỉnh),tuned,min_score,all_users,264,0.0303,0.0925,0.1925
-hybrid,Hybrid (mặc định),default,min_score,all_users,264,0.072,0.2296,0.7764
-hybrid,Hybrid (đã chỉnh),tuned,min_score,all_users,264,0.0742,0.2384,0.764
+cf,Collaborative (PureSVD),system,min_score,all_users,264,0.1538,0.5026,0.8571
+hybrid,Hybrid,system,min_score,all_users,264,0.1443,0.4734,0.882
 popularity,Popularity,none,all,cf_users,293,0.0751,0.1039,0.1429
 cb,Content-based,none,all,cf_users,293,0.1829,0.2681,0.9068
-cf,Collaborative (SVD) (mặc định),default,all,cf_users,293,0.0594,0.0827,0.4286
-cf,Collaborative (SVD) (đã chỉnh),tuned,all,cf_users,293,0.0546,0.0748,0.1925
-hybrid,Hybrid (mặc định),default,all,cf_users,293,0.1403,0.2171,0.795
-hybrid,Hybrid (đã chỉnh),tuned,all,cf_users,293,0.1375,0.2088,0.7764
+cf,Collaborative (PureSVD),system,all,cf_users,293,0.2956,0.4348,0.8634
+hybrid,Hybrid,system,all,cf_users,293,0.2983,0.4475,0.8882
 popularity,Popularity,none,min_score,cf_users,264,0.0405,0.1369,0.1429
 cb,Content-based,none,min_score,cf_users,264,0.083,0.2631,0.9068
-cf,Collaborative (SVD) (mặc định),default,min_score,cf_users,264,0.0352,0.1041,0.4286
-cf,Collaborative (SVD) (đã chỉnh),tuned,min_score,cf_users,264,0.0303,0.0925,0.1925
-hybrid,Hybrid (mặc định),default,min_score,cf_users,264,0.072,0.2296,0.7764
-hybrid,Hybrid (đã chỉnh),tuned,min_score,cf_users,264,0.0742,0.2384,0.764
+cf,Collaborative (PureSVD),system,min_score,cf_users,264,0.1538,0.5026,0.8571
+hybrid,Hybrid,system,min_score,cf_users,264,0.1443,0.4734,0.882

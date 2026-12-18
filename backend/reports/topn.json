@@ -6154,7 +6154,7 @@
       },
       {
         "method": "cf_current",
-        "label": "CF: SVD (hiện tại)",
+        "label": "CF: SVD (B21)",
         "metrics": {
           "all": {
             "users": 293,
@@ -6190,7 +6190,7 @@
       },
       {
         "method": "hybrid_current",
-        "label": "Hybrid: SVD, α 0,7 / 0,4 (hiện tại)",
+        "label": "Hybrid: SVD, α 0,7 / 0,4 (B21)",
         "metrics": {
           "all": {
             "users": 293,
@@ -6227,5 +6227,5 @@
     ],
     "notes": []
   },
-  "elapsed_seconds": 5.0
+  "elapsed_seconds": 5.9
 }

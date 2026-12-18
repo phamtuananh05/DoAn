@@ -9,7 +9,7 @@ Hệ thống gồm 5 thành phần gợi ý:
 | Thành phần | Mô tả | Dùng khi |
 |---|---|---|
 | **Content-based (CB)** | TF-IDF trên nội dung sách, đo độ tương đồng Cosine | Luôn dùng được, kể cả khi ít dữ liệu |
-| **Collaborative (CF)** | SVD trên ma trận người dùng × sách | Khi hệ thống và người dùng có đủ dữ liệu |
+| **Collaborative (CF)** | Phân rã ma trận người dùng × sách: PureSVD (người dùng – sách) và SVD của Surprise (sách – sách) | Khi hệ thống và người dùng có đủ dữ liệu |
 | **Hybrid** | Kết hợp điểm CB và CF theo trọng số động | Gợi ý cá nhân hóa cho khách hàng |
 | **Popularity** | Sách bán chạy, sách đánh giá cao | Khách vãng lai, khách mới, phương án dự phòng |
 | **Preference** | Lọc theo thể loại quan tâm đã chọn | Khách vãng lai và khách mới |
@@ -111,6 +111,10 @@ TfidfVectorizer(ngram_range=(1, 2), min_df=1, max_df=0.8, sublinear_tf=True)
 
 ### 4.1. Mô hình
 
+Một lần huấn luyện `svd` dựng **hai mô hình trên cùng ma trận đã lọc** (mục 4.3) và lưu chung một file (B21d). Lý do có hai mô hình: mục 4.2 và mục 11.6.
+
+**a) SVD của Surprise** (dùng cho gợi ý sách – sách và RMSE):
+
 - Thư viện **Surprise**, thuật toán `SVD`, thang điểm `Reader(rating_scale=(1, 5))`.
 - Tham số khởi đầu: `n_factors=50`, `n_epochs=20`, `lr_all=0.005`, `reg_all=0.02`, `random_state=42` (cố định để huấn luyện tất định). Tinh chỉnh bằng `GridSearchCV` khi đánh giá (mục 11.4).
 - **Ma trận đầu vào:** điểm mục 2.2 của mọi cặp (người dùng, sách đang bán), gồm cả người dùng thật và người dùng mô phỏng (kể cả tài khoản bị khóa: hành vi đã có vẫn là dữ liệu sở thích). Lọc ở mục 4.3.
@@ -118,15 +122,28 @@ TfidfVectorizer(ngram_range=(1, 2), min_df=1, max_df=0.8, sublinear_tf=True)
   - **Vector người dùng** `p_u` và **vector sách** `q_i`, độ lệch `b_u`, `b_i` và trung bình `μ`.
   - Điểm dự đoán `r̂(u, i) = μ + b_u + b_i + q_i·p_u`, cắt về [1, 5] (giống `SVD.predict` của Surprise).
   - **Top 50 sách tương tự** (`SIMILAR_BOOKS_STORED`) cho mỗi sách theo Cosine giữa các `q_i`, chỉ giữ điểm > 0; cùng điểm thì id tăng dần.
-- Mô hình lưu dưới dạng mảng numpy (không lưu đối tượng Surprise), nên nạp và dự đoán không cần Surprise.
-- Chỉ số `rmse_train` ghi khi huấn luyện là RMSE trên **chính tập huấn luyện** (mức khớp dữ liệu), không phải kết quả đánh giá; đánh giá trên tập kiểm tra ở mục 11.
+- Chỉ số `rmse_train` ghi khi huấn luyện là RMSE của mô hình này trên **chính tập huấn luyện** (mức khớp dữ liệu), không phải kết quả đánh giá; đánh giá trên tập kiểm tra ở mục 11.
+
+**b) PureSVD** (Cremonesi, Koren, Turrin, RecSys 2010; dùng cho điểm CF người dùng – sách):
+
+- Ma trận `R` người dùng × sách: ô có tương tác = 1 (nhị phân, `binary = True`) hoặc điểm mục 2.2 (`binary = False`); **ô trống = 0** (khác Surprise: Surprise chỉ học trên ô đã biết).
+- Phân rã `TruncatedSVD(algorithm="arpack")` của scikit-learn (phân rã chính xác, vector khởi tạo theo `random_state` nên tất định), lấy `f` vector suy biến phải đầu tiên `V` (f × số sách).
+- **Điểm CF** của người dùng `u` cho sách `i` = phần tử `(u, i)` của `R·Vᵀ·V` (hàng của `u` chiếu lên không gian `f` nhân tố). Điểm không có thang (có thể âm); Hybrid chuẩn hóa Min-Max (mục 5.1) nên dùng trực tiếp được.
+- Lưu gọn `R·Vᵀ` (người dùng × f) và `Vᵀ` (sách × f), không lưu cả ma trận tái tạo.
+- Tham số `PURESVD_PARAMS`: `n_factors = 10`, `binary = True`, `random_state = 42`, chọn ở B21c trên tập kiểm định (mục 11.6). Số nhân tố thực tế = min(`n_factors`, min(số người dùng, số sách) − 1) (arpack cần nhỏ hơn kích thước ma trận), ghi vào `metrics.puresvd_factors` của lần huấn luyện.
+
+**Lưu trữ:** mô hình lưu dưới dạng mảng numpy (không lưu đối tượng Surprise), nên nạp và dự đoán không cần Surprise. File mô hình cũ (trước B21d, chưa có PureSVD) vẫn nạp được: điểm CF tạm dùng `r̂(u, i)` và ghi log cảnh báo cho tới lần huấn luyện sau.
 
 ### 4.2. Cách dùng kết quả theo tình huống
 
 | Tình huống | Cách tính | Loại |
 |---|---|---|
-| Gợi ý *"Dành cho bạn"* | Dự đoán `r̂(u, i)` cho các sách chưa tương tác, lấy điểm cao nhất | Người dùng – sách |
-| *"Người đọc sách này cũng thích"* | Cosine giữa `q_i` của sách đang xem và `q_j` của các sách khác | Sách – sách |
+| Điểm CF người dùng – sách: *"Dành cho bạn"*, xếp lại gợi ý giỏ hàng và tìm kiếm (qua Hybrid) | Điểm PureSVD `R·Vᵀ·V` cho các sách chưa tương tác, lấy điểm cao nhất | Người dùng – sách |
+| *"Người đọc sách này cũng thích"* | Cosine giữa `q_i` (SVD của Surprise) của sách đang xem và `q_j` của các sách khác | Sách – sách |
+
+**Vì sao người dùng – sách dùng PureSVD:** trên tập kiểm định của B21c, `r̂(u, i)` của Surprise xếp hạng kém (biên độ chủ yếu là độ lệch sách `b_i`, nên đẩy sách được ưa thích chung lên cho mọi người); PureSVD học cả ô trống (người dùng **không** tương tác với sách nào) nên phù hợp bài toán top-N. Kết quả trên tập kiểm tra: P@10 của CF tăng từ 0,059 lên 0,296 (mục 11.6).
+
+**Vì sao sách – sách vẫn dùng `q_i` của Surprise:** B21c chỉ đo gợi ý người dùng – sách (P/R của *"Dành cho bạn"*), chưa đo gợi ý sách – sách. Đổi sang vector sách của PureSVD lúc này là thay đổi không có kiểm định; test B16 đã xác nhận `q_i` gom sách cùng nhóm sở thích. **Hướng phát triển:** đánh giá *"Người đọc sách này cũng thích"* bằng Cosine giữa các vector sách của PureSVD (hàng của `Vᵀ`) theo cùng giao thức train'/validation.
 
 ### 4.3. Điều kiện sử dụng
 
@@ -155,10 +172,12 @@ score(u, i) = α × CB_norm(u, i) + (1 − α) × CF_norm(u, i)
 |---|---|---|
 | n = 0 | (không dùng Hybrid) | Khách mới: Preference nếu đã chọn thể loại quan tâm, nếu không thì Popularity |
 | 1 ≤ n < 5, hoặc chưa có mô hình SVD, hoặc người dùng không đủ điều kiện CF (mục 4.3) | 1,0 | Chỉ dùng Content-based, `source = "cb"` |
-| 5 ≤ n < 20 | 0,7 | Ưu tiên Content-based, `source = "hybrid"` |
-| n ≥ 20 | 0,4 | Ưu tiên Collaborative, `source = "hybrid"` |
+| 5 ≤ n < 20 | 0,5 | CB và CF ngang nhau, `source = "hybrid"` |
+| n ≥ 20 | 0,2 | Ưu tiên Collaborative, `source = "hybrid"` |
 
 `source` luôn phản ánh phương pháp thực tế đã dùng (`03-api.md` mục 9).
+
+α của hai nhóm 5–19 sách và ≥ 20 sách chọn ở B21c trên tập kiểm định (lưới 0,0–1,0 bước 0,1, CF là PureSVD; mục 11.6), áp dụng từ B21d. Giá trị khởi đầu trước đó là 0,7 và 0,4 (giữ trong `EVAL_TOPN_REFERENCE_ALPHA` làm mốc so sánh).
 
 ### 5.3. Quy trình tạo danh sách gợi ý cá nhân hóa
 
@@ -366,31 +385,32 @@ Mọi thứ học từ hành vi chỉ tính từ tập huấn luyện: điểm q
 - **4 phương pháp, top 10** (bằng điểm thì `id` tăng dần):
   - Popularity (mốc so sánh): điểm phổ biến kết hợp (mục 6.3) trên số liệu tập huấn luyện;
   - CB: Cosine(hồ sơ, sách) > 0;
-  - CF: `r̂(u, i)` của SVD; người dùng không có trong mô hình thì danh sách rỗng;
-  - Hybrid: đúng quy trình mục 5.3 (α theo `n`, top 100 CB ∪ top 100 CF, Min-Max, bổ sung CB → Preference → Popularity).
+  - CF: điểm PureSVD của cấu hình hệ thống (mục 4.1, `PURESVD_PARAMS`; từ B21d, trước đó là `r̂(u, i)` của SVD); người dùng không có trong mô hình thì danh sách rỗng;
+  - Hybrid: đúng quy trình mục 5.3 (α theo `n` và `HYBRID_ALPHA`, top 100 CB ∪ top 100 CF, Min-Max, bổ sung CB → Preference → Popularity).
+- Bảng P/R chỉ đánh giá **cấu hình hệ thống** (cột `config = system` cho CF, Hybrid; `none` cho Popularity, CB), không có cấu hình SVD đã tinh chỉnh (mục 11.4).
 - **Sách liên quan**, báo cả hai:
   - **chính:** mọi tương tác mới trong tập kiểm tra (đề cương: "sách người dùng thực sự tương tác ở giai đoạn kiểm tra");
   - **phụ:** chỉ sách có điểm quan tâm ≥ 3 (`EVAL_RELEVANT_MIN_SCORE`): yêu thích, giỏ, mua, đánh giá ≥ 3 sao.
 - **Precision@10** = số sách trúng / 10 (mẫu số luôn là 10); **Recall@10** = số sách trúng / số sách liên quan; lấy trung bình theo người dùng. Kèm **độ phủ** (tỷ lệ sách khác nhau được gợi ý ít nhất một lần) để tham khảo.
-- Hai nhóm người dùng: (a) mọi người được đánh giá; (b) chỉ người có trong mô hình SVD (so sánh CF công bằng).
-- **RMSE:** trên các cặp kiểm tra mới có cả người dùng và sách trong mô hình SVD; so với hai mốc cùng tập cặp: trung bình toàn cục `μ` và mô hình chỉ có độ lệch (`n_factors = 0`). Ghi kèm RMSE trên tập huấn luyện để thấy mức quá khớp.
+- Hai nhóm người dùng: (a) mọi người được đánh giá; (b) chỉ người có trong mô hình CF (so sánh CF công bằng).
+- **RMSE** (của `r̂(u, i)`, SVD của Surprise; điểm PureSVD không có thang nên không đo RMSE): trên các cặp kiểm tra mới có cả người dùng và sách trong mô hình; so với hai mốc cùng tập cặp: trung bình toàn cục `μ` và mô hình chỉ có độ lệch (`n_factors = 0`). Ghi kèm RMSE trên tập huấn luyện để thấy mức quá khớp.
 
 ### 11.4. Tinh chỉnh SVD
 
-`GridSearchCV` của Surprise trên **ma trận huấn luyện đã lọc** (không đụng tập kiểm tra), đo RMSE, `KFold` 3 lượt xáo trộn với `EVAL_SEED`, lưới `EVAL_SVD_PARAM_GRID` (`n_factors`, `reg_all`, `n_epochs`, `lr_all`). Báo cáo cả tham số mặc định (`SVD_PARAMS`) và tham số tốt nhất: RMSE kiểm định chéo, RMSE kiểm tra, P/R của CF và Hybrid. Lệnh không sửa `SVD_PARAMS`; đổi hay không do người dùng quyết định sau khi xem kết quả.
+`GridSearchCV` của Surprise trên **ma trận huấn luyện đã lọc** (không đụng tập kiểm tra), đo RMSE, `KFold` 3 lượt xáo trộn với `EVAL_SEED`, lưới `EVAL_SVD_PARAM_GRID` (`n_factors`, `reg_all`, `n_epochs`, `lr_all`). Báo cáo cả tham số mặc định (`SVD_PARAMS`) và tham số tốt nhất: RMSE kiểm định chéo, RMSE kiểm tra. Từ B21d, tinh chỉnh **chỉ dùng cho bảng RMSE**: CF trong bảng P/R là PureSVD (tham số chọn ở mục 11.6), không phụ thuộc tham số SVD của Surprise. Lệnh không sửa `SVD_PARAMS`.
 
 ### 11.5. Đầu ra trong `reports/`
 
 | File | Nội dung |
 |---|---|
 | `evaluation.json` | Mốc chia, số liệu chia, ma trận, tham số, kết quả GridSearch, mọi chỉ số, thời gian chạy |
-| `evaluation_metrics.csv` | Phương pháp × cấu hình SVD × định nghĩa liên quan × nhóm người dùng → P@10, R@10, độ phủ, số người |
-| `evaluation_rmse.csv` | RMSE kiểm tra và huấn luyện của trung bình toàn cục, chỉ có độ lệch, SVD (mặc định, đã chỉnh) |
+| `evaluation_metrics.csv` | Phương pháp (cấu hình hệ thống) × định nghĩa liên quan × nhóm người dùng → P@10, R@10, độ phủ, số người |
+| `evaluation_rmse.csv` | RMSE kiểm tra và huấn luyện của trung bình toàn cục, chỉ có độ lệch, SVD của Surprise (mặc định, đã chỉnh) |
 | `evaluation_precision_recall.png` | P@10, R@10 nhóm (a), định nghĩa chính |
 | `evaluation_precision_recall_cf_users.png` | P@10, R@10 nhóm (b), định nghĩa chính |
 | `evaluation_rmse.png` | RMSE kiểm tra |
 
-Biểu đồ: font DejaVu Sans (đủ dấu tiếng Việt), dpi 200, giá trị ghi trên đầu cột, số thập phân dùng dấu phẩy. Kết quả chạy trên dữ liệu mô phỏng được commit làm bằng chứng cho Chương 3; kết quả và nhận xét ở `docs/nhat-ky/B21.md`.
+Biểu đồ: font DejaVu Sans (đủ dấu tiếng Việt), dpi 200, giá trị ghi trên đầu cột, số thập phân dùng dấu phẩy. Kết quả chạy trên dữ liệu mô phỏng được commit làm bằng chứng cho Chương 3; kết quả và nhận xét ở `docs/nhat-ky/B21.md` (cấu hình ban đầu) và `docs/nhat-ky/B21d.md` (cấu hình hiện tại).
 
 ### 11.6. Thử nghiệm top-N có tập kiểm định (B21c)
 
@@ -402,28 +422,30 @@ Script `python manage.py evaluate_topn [--output-dir reports/] [--seed N]` (code
 2. **Giai đoạn chọn** chỉ nhận phần chia của các dòng trước `T`: mọi mô hình học trên train' (điểm, ma trận, SVD, PureSVD, hồ sơ CB, `n`, Popularity với mốc `T_val`); mọi lựa chọn quyết định trên validation.
    - Bước 1, chọn biến thể CF (danh sách CF thuần).
    - Bước 2, với CF đã chọn, chọn α cho nhóm 5–19 sách và nhóm ≥ 20 sách trên lưới `EVAL_HYBRID_ALPHA_GRID` (0,0…1,0); nhóm dưới 5 sách và người không có trong mô hình CF giữ α = 1,0.
-   - **Tiêu chí:** P@10 (sách liên quan: mọi tương tác, mọi người được đánh giá); bằng nhau thì R@10; vẫn bằng thì cấu hình đứng trước. Mốc so sánh (SVD của Surprise, α hiện tại 0,7 / 0,4) luôn đứng đầu, nên không biến thể nào hơn thì giữ cấu hình hiện tại.
-3. **Đánh giá cuối:** học lại cấu hình đã chọn trên mọi dòng trước `T`, đánh giá trên tập kiểm tra **đúng một lần**, cùng quy trình xếp hạng mục 11.3. Bảng kiểm tra gồm Popularity, CB, CF (SVD hiện tại), CF (biến thể chọn), Hybrid (cấu hình hiện tại), Hybrid (cấu hình chọn).
+   - **Tiêu chí:** P@10 (sách liên quan: mọi tương tác, mọi người được đánh giá); bằng nhau thì R@10; vẫn bằng thì cấu hình đứng trước. Mốc so sánh (SVD của Surprise, α 0,7 / 0,4 của B21) luôn đứng đầu, nên không biến thể nào hơn thì giữ cấu hình mốc.
+3. **Đánh giá cuối:** học lại cấu hình đã chọn trên mọi dòng trước `T`, đánh giá trên tập kiểm tra **đúng một lần**, cùng quy trình xếp hạng mục 11.3. Bảng kiểm tra gồm Popularity, CB, CF (SVD, mốc B21), CF (biến thể chọn), Hybrid (cấu hình mốc B21), Hybrid (cấu hình chọn).
+
+**Mốc so sánh cố định (B21d):** cấu hình chọn (PureSVD nhị phân 10 nhân tố; α 0,5 / 0,2) đã được áp dụng vào hệ thống ở B21d. Để chạy lại cho đúng kết quả đã báo cáo, mốc của lệnh không theo cấu hình hệ thống: CF mốc là `r̂(u, i)` của Surprise, α mốc lấy từ `EVAL_TOPN_REFERENCE_ALPHA` (0,7 / 0,4), không từ `HYBRID_ALPHA`. Nhãn trong bảng in, CSV, JSON, biểu đồ ghi "(B21)" thay cho "(hiện tại)"; tên khóa JSON (`cf_current`, `hybrid_current`, `is_current`) giữ nguyên.
 
 **Biến thể CF** (cùng ma trận đã lọc 5/5 của mục 4.3, nên cùng tập người dùng đủ điều kiện CF):
 
 | Biến thể | Điểm(u, i) |
 |---|---|
 | SVD của Surprise (`SVD_PARAMS`, mốc so sánh) | `r̂(u, i)` (mục 4.1) |
-| PureSVD, điểm 1–5 hoặc nhị phân, `f` ∈ `EVAL_PURESVD_FACTORS` | Ma trận người dùng × sách, ô trống = 0 (nhị phân: có tương tác = 1). `TruncatedSVD(n_components=f, algorithm="arpack")` của scikit-learn; điểm là hàng `u` của tích tái tạo `R·Vᵀ·V` |
+| PureSVD, điểm 1–5 hoặc nhị phân, `f` ∈ `EVAL_PURESVD_FACTORS` | Ma trận người dùng × sách, ô trống = 0 (nhị phân: có tương tác = 1). `TruncatedSVD(n_components=f, algorithm="arpack")` của scikit-learn; điểm là hàng `u` của tích tái tạo `R·Vᵀ·V` (cùng hàm tính với hệ thống, mục 4.1) |
 | Theo vector sách `q_i` của SVD | `Σ_j w_uj · max(0, cos(q_i, q_j))` trên các sách `j` người dùng đã tương tác, `w_uj` là điểm quan tâm (giống *"Người đọc sách này cũng thích"*, chỉ cộng cosine > 0) |
 
 **Đầu ra trong `reports/`:**
 
 | File | Nội dung |
 |---|---|
-| `topn.json` | Mốc `T_val`, `T`, số liệu chia, ma trận, mọi kết quả validation, cấu hình được chọn, 5 tổ hợp α tốt nhất và cấu hình hiện tại kèm chênh lệch, bảng kiểm tra |
+| `topn.json` | Mốc `T_val`, `T`, số liệu chia, ma trận, mọi kết quả validation, cấu hình được chọn, 5 tổ hợp α tốt nhất và cấu hình mốc kèm chênh lệch, bảng kiểm tra |
 | `topn_validation_cf.csv` | Biến thể CF × định nghĩa liên quan → P@10, R@10, độ phủ |
 | `topn_validation_hybrid.csv` | Mọi tổ hợp (α 5–19, α ≥ 20) → P@10, R@10 toàn bộ và theo nhóm |
 | `topn_test.csv` | 6 phương pháp × định nghĩa liên quan trên tập kiểm tra |
 | `topn_validation_cf.png`, `topn_test.png` | P@10, R@10 (định nghĩa chính) trên validation và trên tập kiểm tra |
 
-Kết quả và nhận xét ở `docs/nhat-ky/B21c.md`. Lệnh không áp dụng cấu hình đã chọn vào hệ thống; áp dụng hay không do người dùng quyết định.
+Kết quả và nhận xét ở `docs/nhat-ky/B21c.md`. Lệnh không áp dụng cấu hình đã chọn vào hệ thống; cấu hình chọn được áp dụng ở B21d (mục 4.1, 5.2) theo quyết định của người dùng.
 
 ## 12. Tham số cấu hình
 
@@ -441,10 +463,11 @@ Toàn bộ tham số khai báo tập trung trong `settings.RECOMMENDER`:
 | Số sách tương tự lưu sẵn mỗi sách (`SIMILAR_BOOKS_STORED`) | 50. Lưu dư để sau khi lọc (ẩn, hết hàng, đã mua, 3 sách/tác giả) vẫn đủ số cần hiển thị |
 | Số sách hiển thị ở *"Sách tương tự"* (`SIMILAR_BOOKS_LIMIT`) | 8 (mục 7) |
 | Tham số SVD (`SVD_PARAMS`) | `n_factors=50`, `n_epochs=20`, `lr_all=0.005`, `reg_all=0.02`, `random_state=42` (tất định) |
+| Tham số PureSVD (`PURESVD_PARAMS`) | `n_factors=10`, `binary=True`, `random_state=42`; chọn ở B21c trên tập kiểm định (mục 4.1, 11.6) |
 | Ngưỡng huấn luyện SVD (`SVD_MIN_USERS`, `SVD_MIN_PAIRS`) | 50 người dùng, 1.000 cặp, tính sau khi lọc |
 | Ngưỡng dùng CF cho người dùng / sách (`CF_MIN_USER_BOOKS`, `CF_MIN_BOOK_USERS`) | 5 sách / 5 người dùng; dùng để lọc ma trận khi huấn luyện, lặp đến khi ổn định (mục 4.3) |
 | Số sách hiển thị ở *"Người đọc sách này cũng thích"* (`ALSO_LIKED_LIMIT`) | 8 (mục 7) |
-| Trọng số α | 1,0 / 0,7 / 0,4 (ngưỡng n: 5 và 20) |
+| Trọng số α (`HYBRID_ALPHA`) | 1,0 / 0,5 / 0,2 (ngưỡng n: 5 và 20, `HYBRID_THRESHOLDS`); 0,5 và 0,2 chọn ở B21c (mục 5.2) |
 | Số ứng viên mỗi phương pháp | 100 |
 | Số sách tối đa cùng tác giả | 3 |
 | Hằng số Bayesian `C` | 5 |
@@ -470,3 +493,4 @@ Toàn bộ tham số khai báo tập trung trong `settings.RECOMMENDER`:
 | Đánh giá: tỷ lệ tập kiểm tra, số gợi ý, ngưỡng liên quan phụ (`EVAL_TEST_RATIO`, `EVAL_K`, `EVAL_RELEVANT_MIN_SCORE`) | 0,2 / 10 / 3 (mục 11) |
 | Tinh chỉnh SVD (`EVAL_CV_FOLDS`, `EVAL_SEED`, `EVAL_SVD_PARAM_GRID`) | 3 lượt, seed 42; `n_factors` 10/20/50/100, `reg_all` 0,02/0,05/0,1/0,2/0,4, `n_epochs` 20/50, `lr_all` 0,001/0,002/0,005/0,01 (160 tổ hợp) |
 | Thử nghiệm top-N (`EVAL_VALIDATION_RATIO`, `EVAL_PURESVD_FACTORS`, `EVAL_HYBRID_ALPHA_GRID`) | 0,2 dòng cuối của phần huấn luyện làm validation; PureSVD `f` = 10/20/50/100; α 0,0…1,0 bước 0,1 (mục 11.6; chỉ dùng cho `evaluate_topn`) |
+| α mốc của thử nghiệm top-N (`EVAL_TOPN_REFERENCE_ALPHA`) | 0,7 / 0,4 (α của B21, trước B21d); chỉ dùng cho `evaluate_topn` (mục 11.6) |

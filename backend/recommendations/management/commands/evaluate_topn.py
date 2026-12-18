@@ -78,7 +78,7 @@ class Command(BaseCommand):
                 if row["is_chosen"]:
                     tags.append("chọn")
                 if row["is_current"]:
-                    tags.append("hiện tại")
+                    tags.append("mốc B21")
                 out(
                     f"  {row['rank']:>4}  {_vn(row['alpha_mid'], 1):>7}"
                     f"{_vn(row['alpha_high'], 1):>8}"
@@ -89,7 +89,7 @@ class Command(BaseCommand):
 
         out("")
         if chosen["cf_is_baseline"] and chosen["alpha_is_current"]:
-            out(self.style.WARNING("Không biến thể nào hơn mốc so sánh trên validation."))
+            out(self.style.WARNING("Không biến thể nào hơn cấu hình mốc B21 trên validation."))
         out(
             f"Cấu hình chọn trên validation: CF = {chosen['cf_label']}; α 5–19 = "
             f"{_vn(chosen['alpha_mid'], 1)}, α ≥ 20 = {_vn(chosen['alpha_high'], 1)}"

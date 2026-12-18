@@ -47,10 +47,10 @@ def result_ids(response):
     [
         (1, True, 1.0),
         (4, True, 1.0),
-        (5, True, 0.7),
-        (19, True, 0.7),
-        (20, True, 0.4),
-        (60, True, 0.4),
+        (5, True, 0.5),
+        (19, True, 0.5),
+        (20, True, 0.2),
+        (60, True, 0.2),
         # Không có trong mô hình SVD (hoặc chưa có mô hình): luôn α = 1
         (5, False, 1.0),
         (25, False, 1.0),
@@ -164,7 +164,7 @@ def test_few_interactions_use_cb(library):
     assert cached_home(me)["alpha"] == 1.0
 
 
-@pytest.mark.parametrize(("num_books", "alpha"), [(5, 0.7), (19, 0.7), (20, 0.4)])
+@pytest.mark.parametrize(("num_books", "alpha"), [(5, 0.5), (19, 0.5), (20, 0.2)])
 def test_alpha_in_api_when_user_in_svd(library, num_books, alpha):
     novels, sciences = library
     me = UserFactory()

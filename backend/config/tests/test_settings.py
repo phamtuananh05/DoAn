@@ -65,10 +65,11 @@ def test_recommender_params():
         "reg_all": 0.02,
         "random_state": 42,
     }
+    assert rec["PURESVD_PARAMS"] == {"n_factors": 10, "binary": True, "random_state": 42}
     assert (rec["SVD_MIN_USERS"], rec["SVD_MIN_PAIRS"]) == (50, 1000)
     assert (rec["CF_MIN_USER_BOOKS"], rec["CF_MIN_BOOK_USERS"]) == (5, 5)
     assert rec["ALSO_LIKED_LIMIT"] == 8
-    assert rec["HYBRID_ALPHA"] == {"low": 1.0, "mid": 0.7, "high": 0.4}
+    assert rec["HYBRID_ALPHA"] == {"low": 1.0, "mid": 0.5, "high": 0.2}
     assert rec["HYBRID_THRESHOLDS"] == (5, 20)
     assert rec["CANDIDATES_PER_METHOD"] == 100
     assert rec["MAX_BOOKS_PER_AUTHOR"] == 3
@@ -97,3 +98,4 @@ def test_recommender_params():
     assert rec["EVAL_VALIDATION_RATIO"] == 0.2
     assert rec["EVAL_PURESVD_FACTORS"] == [10, 20, 50, 100]
     assert rec["EVAL_HYBRID_ALPHA_GRID"] == [round(0.1 * i, 1) for i in range(11)]
+    assert rec["EVAL_TOPN_REFERENCE_ALPHA"] == {"mid": 0.7, "high": 0.4}

@@ -1,4 +1,4 @@
-"""Collaborative Filtering bằng SVD của Surprise (04-goi-y.md mục 2, 4).
+"""Collaborative Filtering: SVD của Surprise và PureSVD (04-goi-y.md mục 2, 4).
 
 - Ma trận điểm: điểm quan tâm 1–5 của mọi cặp (người dùng, sách đang bán) từ
   `scoring.interest_scores`, gồm cả người dùng thật và người dùng mô phỏng. Lọc lặp đến khi ổn
@@ -6,8 +6,14 @@
   trong mô hình nghĩa là đủ điều kiện dùng CF (mục 4.3).
 - Chỉ huấn luyện khi (sau lọc) có ≥ `SVD_MIN_USERS` người dùng và ≥ `SVD_MIN_PAIRS` cặp; không
   đủ thì lần huấn luyện `failed`, mô hình cũ (nếu có) vẫn được dùng.
-- Mô hình lưu ở `ARTIFACTS_DIR/svd/<thời gian>.joblib` dưới dạng mảng numpy (`p_u`, `q_i`,
-  độ lệch), không lưu đối tượng Surprise: nạp và dự đoán không cần Surprise.
+- Một lần huấn luyện dựng hai mô hình trên cùng ma trận đã lọc (B21d):
+  - SVD của Surprise (`SVD_PARAMS`): r̂(u, i) cho RMSE, vector sách q_i cho "Người đọc sách này
+    cũng thích" (mục 7);
+  - PureSVD (`PURESVD_PARAMS`, Cremonesi và cộng sự, 2010): ma trận người dùng × sách, ô trống =
+    0, giá trị nhị phân (hoặc điểm 1–5); điểm(u, ·) = r_u·Vᵀ·V, dùng cho "Dành cho bạn", giỏ
+    hàng, cá nhân hóa tìm kiếm (`user_cf_scores`). B21c chọn cấu hình này trên tập kiểm định.
+- Mô hình lưu ở `ARTIFACTS_DIR/svd/<thời gian>.joblib` dưới dạng mảng numpy (`p_u`, `q_i`, độ
+  lệch, nhân tố PureSVD), không lưu đối tượng Surprise: nạp và dự đoán không cần Surprise.
   Request không bao giờ huấn luyện.
 """
 
@@ -21,6 +27,7 @@ import pandas as pd
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
+from sklearn.decomposition import TruncatedSVD
 from surprise import SVD, Dataset, Reader
 
 from catalog.models import Book
@@ -33,7 +40,8 @@ from recommendations.services import invalidate_similar_cf_cache
 
 logger = logging.getLogger(__name__)
 
-MODEL_VERSION = 1
+# 2: thêm nhân tố PureSVD (B21d); file phiên bản 1 nạp được, `ps_user`, `ps_item` = None
+MODEL_VERSION = 2
 MODEL_SUBDIR = "svd"
 # Thang điểm quan tâm (mục 2.2): là định nghĩa của dữ liệu, không phải tham số tinh chỉnh
 RATING_SCALE = (1, 5)
@@ -158,6 +166,10 @@ class SvdModel:
     params: dict = field(default_factory=dict)
     built_at: object = None
     version: int = MODEL_VERSION
+    # PureSVD (cùng thứ tự hàng với user_ids, book_ids): điểm = ps_user[u] @ ps_item.T
+    ps_user: np.ndarray | None = None  # (số người dùng × f) = R·Vᵀ
+    ps_item: np.ndarray | None = None  # (số sách × f) = Vᵀ
+    ps_params: dict = field(default_factory=dict)  # tham số và số nhân tố thực tế
     # Đường dẫn file (tương đối với ARTIFACTS_DIR), gán khi nạp
     artifact_path: str = ""
     _user_index: dict = field(default_factory=dict, repr=False)
@@ -174,8 +186,16 @@ class SvdModel:
         return state
 
     def __setstate__(self, state):
+        # File mô hình cũ (phiên bản 1) chưa có PureSVD
+        state.setdefault("ps_user", None)
+        state.setdefault("ps_item", None)
+        state.setdefault("ps_params", {})
         self.__dict__.update(state)
         self.__post_init__()
+
+    @property
+    def has_puresvd(self) -> bool:
+        return self.ps_user is not None and self.ps_item is not None
 
     def user_row(self, user_id: int) -> int | None:
         return self._user_index.get(int(user_id))
@@ -200,6 +220,11 @@ class SvdModel:
         )
         return np.clip(est, *RATING_SCALE)
 
+    def puresvd_rows(self, user_row: int, book_rows) -> np.ndarray:
+        """Điểm PureSVD: hàng `user_row` của R·Vᵀ·V tại các cột `book_rows` (không có thang)."""
+        book_rows = np.asarray(book_rows, dtype=np.int64)
+        return self.ps_item[book_rows] @ self.ps_user[user_row]
+
 
 def _item_similarity(qi: np.ndarray) -> np.ndarray:
     """Cosine giữa các vector sách q_i."""
@@ -208,10 +233,40 @@ def _item_similarity(qi: np.ndarray) -> np.ndarray:
     return unit @ unit.T
 
 
-def fit_svd(matrix: RatingMatrix, params: dict | None = None) -> tuple[SvdModel, float]:
-    """Huấn luyện Surprise SVD trên ma trận đã lọc. Trả (mô hình, số giây của bước fit).
+def puresvd_factors(
+    pairs, user_ids, book_ids, n_factors: int, binary: bool, random_state: int
+) -> tuple[np.ndarray, np.ndarray, int]:
+    """PureSVD trên các cặp (user_id, book_id, điểm): ô trống = 0, nhị phân thì giá trị = 1.
+
+    `user_ids`, `book_ids`: thứ tự hàng, cột của ma trận. `TruncatedSVD(algorithm="arpack")`:
+    phân rã chính xác, vector khởi tạo theo `random_state` nên tất định. Số nhân tố thực tế =
+    min(`n_factors`, min(số người dùng, số sách) − 1) (arpack cần nhỏ hơn kích thước ma trận).
+    Trả (R·Vᵀ, Vᵀ, số nhân tố thực tế); điểm(u, ·) = (R·Vᵀ)[u] @ V.
+    """
+    user_row = {int(u): i for i, u in enumerate(user_ids)}
+    book_col = {int(b): j for j, b in enumerate(book_ids)}
+    factors = min(int(n_factors), min(len(user_row), len(book_col)) - 1)
+    if factors < 1:
+        raise TrainingError("Ma trận quá nhỏ để tính PureSVD.")
+    matrix = np.zeros((len(user_row), len(book_col)), dtype=np.float64)
+    for user_id, book_id, score in pairs:
+        matrix[user_row[user_id], book_col[book_id]] = 1.0 if binary else float(score)
+    svd = TruncatedSVD(n_components=factors, algorithm="arpack", random_state=random_state)
+    # explained_variance_ratio_ (không dùng) chia cho 0 khi mọi cột không đổi (ví dụ lưới toàn 1)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        svd.fit(matrix)
+    v = svd.components_  # (f × số sách), các hàng trực chuẩn
+    return matrix @ v.T, v.T, factors
+
+
+def fit_svd(
+    matrix: RatingMatrix, params: dict | None = None, puresvd: dict | bool | None = None
+) -> tuple[SvdModel, float]:
+    """Huấn luyện Surprise SVD và PureSVD trên ma trận đã lọc. Trả (mô hình, giây của bước fit).
 
     `params` None thì dùng `SVD_PARAMS`; đánh giá thuật toán (B21) truyền tham số đã tinh chỉnh.
+    `puresvd` None thì dùng `PURESVD_PARAMS`; False thì không tính PureSVD (mô hình chỉ dùng cho
+    RMSE, hoặc mốc so sánh của B21c). Phần Surprise không phụ thuộc `puresvd`.
     """
     params = dict(settings.RECOMMENDER["SVD_PARAMS"] if params is None else params)
     frame = pd.DataFrame(matrix.pairs, columns=["user_id", "book_id", "score"])
@@ -243,6 +298,19 @@ def fit_svd(matrix: RatingMatrix, params: dict | None = None) -> tuple[SvdModel,
         params=params,
         built_at=timezone.now(),
     )
+    if puresvd is not False:
+        ps = dict(settings.RECOMMENDER["PURESVD_PARAMS"] if puresvd in (None, True) else puresvd)
+        started = time.perf_counter()
+        model.ps_user, model.ps_item, factors = puresvd_factors(
+            matrix.pairs,
+            model.user_ids,
+            model.book_ids,
+            ps["n_factors"],
+            ps["binary"],
+            ps["random_state"],
+        )
+        fit_seconds += time.perf_counter() - started
+        model.ps_params = {**ps, "factors": factors}
     return model, fit_seconds
 
 
@@ -278,8 +346,10 @@ def train_svd(trigger: str = ModelTrainingRun.Trigger.MANUAL, triggered_by=None,
     được ném lại cho nơi gọi. Dòng đã bị đánh dấu treo trong lúc chạy thì kết quả bị bỏ (không
     đổi mô hình, xóa file vừa ghi) và trả `run` ở trạng thái `failed`.
 
-    `metrics.rmse_train` là RMSE trên **chính tập huấn luyện** (mức khớp dữ liệu), không phải kết
-    quả đánh giá; đánh giá trên tập kiểm tra ở `evaluate_recommender` (B21).
+    `metrics.rmse_train` là RMSE của SVD Surprise trên **chính tập huấn luyện** (mức khớp dữ
+    liệu), không phải kết quả đánh giá; đánh giá trên tập kiểm tra ở `evaluate_recommender`
+    (B21). `metrics.puresvd_factors`: số nhân tố PureSVD thực tế (nhỏ hơn `PURESVD_PARAMS` khi
+    ma trận nhỏ).
     """
     if run is None:
         run = ModelTrainingRun.objects.create(
@@ -322,6 +392,7 @@ def train_svd(trigger: str = ModelTrainingRun.Trigger.MANUAL, triggered_by=None,
         metrics={
             **matrix.summary(),
             "rmse_train": round(rmse_on_pairs(model, matrix.pairs), 4),
+            "puresvd_factors": model.ps_params["factors"],
             "fit_seconds": round(fit_seconds, 3),
             "build_seconds": round(time.perf_counter() - started, 3),
         },
@@ -354,27 +425,52 @@ def get_svd_model() -> SvdModel | None:
 # ===== Dùng mô hình =====
 
 
+def _user_book_rows(user, model: SvdModel, candidate_ids):
+    """(hàng người dùng, các hàng sách ứng viên có trong mô hình); người dùng không có → None."""
+    user_row = model.user_row(getattr(user, "id", user))
+    if user_row is None:
+        return None, None
+    if candidate_ids is None:
+        return user_row, np.arange(len(model.book_ids))
+    rows = [r for r in (model.book_row(i) for i in dict.fromkeys(candidate_ids)) if r is not None]
+    return user_row, np.array(rows, dtype=np.int64)
+
+
+def _scores_dict(model: SvdModel, rows, values) -> dict[int, float]:
+    return {int(model.book_ids[r]): float(v) for r, v in zip(rows, values, strict=True)}
+
+
+def rating_estimates(user, model: SvdModel, candidate_ids=None) -> dict[int, float]:
+    """Điểm dự đoán r̂(u, i) của SVD Surprise (thang 1–5), cùng quy ước với `user_cf_scores`.
+
+    Dùng cho RMSE, mốc so sánh của B21c và mô hình cũ chưa có PureSVD.
+    """
+    user_row, rows = _user_book_rows(user, model, candidate_ids)
+    if user_row is None or rows.size == 0:
+        return {}
+    return _scores_dict(model, rows, model.predict_rows(user_row, rows))
+
+
 def user_cf_scores(user, model: SvdModel, candidate_ids=None) -> dict[int, float]:
-    """Điểm CF r̂(u, i) của người dùng cho các sách ứng viên (B17 dùng cho Hybrid).
+    """Điểm CF của người dùng cho các sách ứng viên (B17 dùng cho Hybrid): điểm PureSVD (B21d).
 
     - Chỉ sách có trong mô hình; `candidate_ids` None thì mọi sách trong mô hình.
     - Người dùng không có trong mô hình (chưa đủ điều kiện CF) trả {}: B17 dùng α = 1.
-    - Không lọc (sách đã tương tác, ẩn, hết hàng do nơi gọi xử lý), không chuẩn hóa.
+    - Không lọc (sách đã tương tác, ẩn, hết hàng do nơi gọi xử lý), không chuẩn hóa (Hybrid
+      chuẩn hóa Min-Max, mục 5.1; điểm PureSVD có thể âm).
+    - Mô hình cũ chưa có PureSVD: tạm dùng r̂ (`rating_estimates`) và ghi cảnh báo cho tới khi
+      huấn luyện lại.
     """
-    user_row = model.user_row(getattr(user, "id", user))
-    if user_row is None:
-        return {}
-    if candidate_ids is None:
-        rows = np.arange(len(model.book_ids))
-    else:
-        rows = np.array(
-            [r for r in (model.book_row(i) for i in dict.fromkeys(candidate_ids)) if r is not None],
-            dtype=np.int64,
+    if not model.has_puresvd:
+        logger.warning(
+            "Mô hình SVD %s chưa có PureSVD: dùng tạm r̂, cần huấn luyện lại.",
+            model.artifact_path or "(chưa lưu)",
         )
-    if rows.size == 0:
+        return rating_estimates(user, model, candidate_ids)
+    user_row, rows = _user_book_rows(user, model, candidate_ids)
+    if user_row is None or rows.size == 0:
         return {}
-    estimates = model.predict_rows(user_row, rows)
-    return {int(model.book_ids[r]): float(e) for r, e in zip(rows, estimates, strict=True)}
+    return _scores_dict(model, rows, model.puresvd_rows(user_row, rows))
 
 
 def similar_book_ids(book_id: int, model: SvdModel) -> list[tuple[int, float]]:

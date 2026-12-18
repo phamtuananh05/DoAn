@@ -1,6 +1,7 @@
-"""Collaborative Filtering (SVD), B16, 04-goi-y.md mục 4."""
+"""Collaborative Filtering (SVD của Surprise và PureSVD), B16, B21d, 04-goi-y.md mục 4."""
 
 import itertools
+import logging
 import random
 
 import numpy as np
@@ -16,10 +17,12 @@ from interactions.models import UserInteraction
 from recommendations import collaborative
 from recommendations.collaborative import (
     InsufficientDataError,
+    SvdModel,
     build_rating_matrix,
     build_svd_model,
     filter_min_counts,
     get_svd_model,
+    rating_estimates,
     similar_book_ids,
     train_svd,
     user_cf_scores,
@@ -75,6 +78,30 @@ def grid_50x20():
     users, books = make_users(50), make_books(20)
     rate_grid(users, books)
     return users, books
+
+
+@pytest.fixture
+def sparse_50x30():
+    """50 người dùng × 30 sách, mỗi người đánh giá 20 sách ngẫu nhiên (1.000 cặp, có ô trống).
+
+    Lưới đủ (`grid_50x20`) cho ma trận nhị phân toàn 1 (hạng 1) nên không kiểm tra được PureSVD.
+    """
+    users, books = make_users(50), make_books(30)
+    rng = random.Random(7)
+    rate((u, b, rng.randint(1, 5)) for u in users for b in rng.sample(books, 20))
+    return users, books
+
+
+def numpy_puresvd(matrix, n_factors: int, binary: bool) -> np.ndarray:
+    """Tính lại PureSVD bằng `np.linalg.svd` (đủ): R·Vₖᵀ·Vₖ, hàng theo `user_ids` tăng dần."""
+    users = sorted({u for u, _, _ in matrix.pairs})
+    books = sorted({b for _, b, _ in matrix.pairs})
+    r = np.zeros((len(users), len(books)))
+    for u, b, score in matrix.pairs:
+        r[users.index(u), books.index(b)] = 1.0 if binary else score
+    _, _, vt = np.linalg.svd(r, full_matrices=False)
+    vk = vt[:n_factors]
+    return r @ vk.T @ vk
 
 
 # ===== Ma trận điểm =====
@@ -221,10 +248,11 @@ def test_thresholds_follow_settings(settings):
 # ===== Mô hình =====
 
 
-def test_training_is_deterministic(grid_50x20):
+def test_training_is_deterministic(sparse_50x30):
     first, _, _ = build_svd_model()
     second, _, _ = build_svd_model()
-    for name in ("user_ids", "book_ids", "bu", "bi", "pu", "qi", "similar_ids", "similar_scores"):
+    names = ("user_ids", "book_ids", "bu", "bi", "pu", "qi", "similar_ids", "similar_scores")
+    for name in (*names, "ps_user", "ps_item"):
         assert np.array_equal(getattr(first, name), getattr(second, name)), name
     assert first.global_mean == second.global_mean
     assert first.params["random_state"] == 42
@@ -240,11 +268,15 @@ def test_model_shape_follows_settings(grid_50x20, settings):
     assert model.pu.shape == (50, 7)
     assert model.qi.shape == (20, 7)
     assert model.similar_ids.shape == (20, 5)
+    # PureSVD theo PURESVD_PARAMS (10 nhân tố), không theo SVD_PARAMS
+    assert model.ps_user.shape == (50, 10)
+    assert model.ps_item.shape == (20, 10)
     assert list(model.user_ids) == sorted(model.user_ids)
     assert list(model.book_ids) == sorted(model.book_ids)
 
 
-def test_predictions_match_surprise(grid_50x20):
+def test_rating_estimates_match_surprise(grid_50x20):
+    """r̂ (`rating_estimates`, dùng cho RMSE) khớp `SVD.predict` của Surprise."""
     model, matrix, _ = build_svd_model()
     frame = pd.DataFrame(matrix.pairs, columns=["user_id", "book_id", "score"])
     trainset = Dataset.load_from_df(frame, Reader(rating_scale=(1, 5))).build_full_trainset()
@@ -253,11 +285,70 @@ def test_predictions_match_surprise(grid_50x20):
 
     users, books = grid_50x20
     for user in users[:5]:
-        scores = user_cf_scores(user, model)
+        scores = rating_estimates(user, model)
         assert len(scores) == 20
         for book in books:
             assert scores[book.id] == pytest.approx(algo.predict(user.id, book.id).est, abs=1e-9)
             assert 1 <= scores[book.id] <= 5
+
+
+def test_puresvd_scores_match_numpy(sparse_50x30):
+    """`user_cf_scores` = hàng của R·Vₖᵀ·Vₖ (ma trận nhị phân, k = 10) tính bằng numpy."""
+    users, books = sparse_50x30
+    model, matrix, _ = build_svd_model()
+    assert model.ps_params == {"n_factors": 10, "binary": True, "random_state": 42, "factors": 10}
+    expected = numpy_puresvd(matrix, 10, binary=True)
+    for i, user_id in enumerate(model.user_ids):
+        scores = user_cf_scores(int(user_id), model)
+        assert len(scores) == 30
+        got = np.array([scores[int(b)] for b in model.book_ids])
+        np.testing.assert_allclose(got, expected[i], atol=1e-8)
+    # Khác r̂: không có thang 1–5
+    assert user_cf_scores(users[0], model) != rating_estimates(users[0], model)
+
+
+@pytest.mark.parametrize(("n_factors", "binary"), [(4, False), (6, True)])
+def test_puresvd_follows_settings(sparse_50x30, settings, n_factors, binary):
+    settings.RECOMMENDER = {
+        **settings.RECOMMENDER,
+        "PURESVD_PARAMS": {"n_factors": n_factors, "binary": binary, "random_state": 42},
+    }
+    model, matrix, _ = build_svd_model()
+    assert model.ps_user.shape == (50, n_factors)
+    np.testing.assert_allclose(
+        model.ps_user @ model.ps_item.T, numpy_puresvd(matrix, n_factors, binary), atol=1e-8
+    )
+
+
+def test_small_matrix_reduces_puresvd_factors(settings):
+    """6 người × 5 sách: số nhân tố = min(10, min(6, 5) − 1) = 4, ghi vào metrics."""
+    settings.RECOMMENDER = {**settings.RECOMMENDER, "SVD_MIN_USERS": 5, "SVD_MIN_PAIRS": 25}
+    users, books = make_users(6), make_books(5)
+    rng = random.Random(3)
+    rate((u, b, rng.randint(1, 5)) for u in users for b in books if rng.random() < 0.9)
+    run = train_svd()
+    assert run.status == "success"
+    assert run.metrics["puresvd_factors"] == 4
+    model = get_svd_model()
+    assert model.ps_user.shape[1] == 4
+    assert model.ps_params["factors"] == 4
+
+
+def test_old_model_without_puresvd_falls_back_to_estimates(grid_50x20, caplog):
+    """File mô hình cũ (phiên bản 1, chưa có PureSVD): `user_cf_scores` dùng tạm r̂, có cảnh báo."""
+    users, _ = grid_50x20
+    model, _, _ = build_svd_model()
+    state = model.__getstate__()
+    for name in ("ps_user", "ps_item", "ps_params"):
+        state.pop(name)
+    state["version"] = 1
+    old = SvdModel.__new__(SvdModel)
+    old.__setstate__(state)
+    assert not old.has_puresvd
+    with caplog.at_level(logging.WARNING, logger="recommendations.collaborative"):
+        scores = user_cf_scores(users[0], old)
+    assert scores == rating_estimates(users[0], model)
+    assert "chưa có PureSVD" in caplog.text
 
 
 def test_user_cf_scores_candidates_and_unknown_user(grid_50x20):
@@ -309,7 +400,7 @@ def simulated_model():
 
 
 def _unseen_group_split(result, model, seen, score_of):
-    """Với mỗi người: (trung bình điểm sách chưa tương tác thuộc nhóm, ... không thuộc nhóm)."""
+    """Với mỗi người: (id, trung bình điểm sách chưa tương tác thuộc nhóm, ... không thuộc nhóm)."""
     pairs = []
     for user_id, group in result.user_groups.items():
         row = model.user_row(user_id)
@@ -322,13 +413,16 @@ def _unseen_group_split(result, model, seen, score_of):
             target = inside if int(book_id) in result.group_books[group] else outside
             target.append(score_of(row, book_row))
         if inside and outside:
-            pairs.append((np.mean(inside), np.mean(outside)))
+            pairs.append((user_id, np.mean(inside), np.mean(outside)))
     return pairs
 
 
-def _per_book_wins(result, model, seen) -> tuple[int, int]:
-    """Số sách của nhóm mà người trong nhóm được dự đoán cao hơn người ngoài nhóm (khử b_i)."""
-    by_user = {u: user_cf_scores(u, model) for u in result.user_groups}
+def _per_book_wins(result, model, seen, scorer) -> tuple[int, int]:
+    """Số sách của nhóm mà người trong nhóm được chấm cao hơn người ngoài nhóm (khử b_i).
+
+    `scorer`: `rating_estimates` (r̂) hoặc `user_cf_scores` (PureSVD).
+    """
+    by_user = {u: scorer(u, model) for u in result.user_groups}
     wins = total = 0
     for group, books in enumerate(result.group_books):
         for book_id in books:
@@ -347,17 +441,26 @@ def _per_book_wins(result, model, seen) -> tuple[int, int]:
 
 
 def test_group_members_predicted_higher_for_group_books(simulated_model):
-    """Điểm dự đoán đầy đủ r̂ (B17 dùng): sách chưa tương tác của nhóm mình cao hơn sách khác.
+    """Điểm PureSVD (B17 dùng từ B21d): sách chưa tương tác của nhóm mình cao hơn sách khác.
 
-    Lưu ý: phần lớn chênh lệch đến từ độ lệch sách b_i (sách của nhóm được ưa thích nói chung);
-    phần cá nhân hóa được kiểm tra riêng ở hai test sau.
+    Điểm PureSVD không có đơn vị sao, nên ngưỡng chênh lệch tính theo độ lệch chuẩn điểm của
+    từng người (mọi sách trong mô hình): trung bình (trong − ngoài) / độ lệch chuẩn ≥ 0,2.
     """
     result, model, seen = simulated_model
-    split = _unseen_group_split(result, model, seen, lambda u, b: model.predict_rows(u, [b])[0])
-    # Đo được (seed 42): 275/283 người, chênh trung bình 0,35 sao
+    split = _unseen_group_split(
+        result, model, seen, lambda u, b: float(model.puresvd_rows(u, [b])[0])
+    )
+    spread = {
+        user_id: float(np.std(model.puresvd_rows(row, np.arange(len(model.book_ids)))))
+        for user_id in result.user_groups
+        if (row := model.user_row(user_id)) is not None
+    }
+    normalized = [(i - o) / spread[u] for u, i, o in split]
+    # Đo được (seed 42): 281/283 người (99%), chênh trung bình 1,18 độ lệch chuẩn (0,30 điểm);
+    # r̂ trước B21d: 275/283 người, 0,35 sao
     assert len(split) >= 250
-    assert sum(i > o for i, o in split) / len(split) >= 0.9
-    assert np.mean([i - o for i, o in split]) >= 0.2
+    assert sum(i > o for _, i, o in split) / len(split) >= 0.9
+    assert np.mean(normalized) >= 0.2
 
 
 def test_personal_factor_term_favors_group_books(simulated_model):
@@ -365,23 +468,34 @@ def test_personal_factor_term_favors_group_books(simulated_model):
     result, model, seen = simulated_model
     split = _unseen_group_split(result, model, seen, lambda u, b: float(model.qi[b] @ model.pu[u]))
     # Đo được (seed 42): 183/283 người (65%), chênh trung bình 0,05; trước khi sửa phễu: 46%
-    assert sum(i > o for i, o in split) / len(split) >= 0.58
-    assert np.mean([i - o for i, o in split]) > 0
+    assert sum(i > o for _, i, o in split) / len(split) >= 0.58
+    assert np.mean([i - o for _, i, o in split]) > 0
 
 
 def test_svd_personalizes_better_than_bias_only(simulated_model, settings):
-    """So theo từng sách, SVD phân biệt người trong/ngoài nhóm tốt hơn mô hình chỉ có độ lệch."""
+    """So theo từng sách, r̂ của SVD phân biệt người trong/ngoài nhóm tốt hơn mô hình chỉ có độ
+    lệch."""
     result, model, seen = simulated_model
-    svd_wins, total = _per_book_wins(result, model, seen)
+    svd_wins, total = _per_book_wins(result, model, seen, rating_estimates)
     settings.RECOMMENDER = {
         **settings.RECOMMENDER,
         "SVD_PARAMS": {**settings.RECOMMENDER["SVD_PARAMS"], "n_factors": 0},
     }
     baseline, _, _ = build_svd_model()
-    baseline_wins, _ = _per_book_wins(result, baseline, seen)
+    baseline_wins, _ = _per_book_wins(result, baseline, seen, rating_estimates)
     # Đo được (seed 42): SVD 92/127 sách, chỉ có độ lệch 75/127
     assert total >= 100
     assert svd_wins >= baseline_wins + 8
+
+
+def test_puresvd_per_book_wins_beats_svd(simulated_model):
+    """Theo từng sách, PureSVD phân biệt người trong/ngoài nhóm ít nhất bằng r̂ của SVD."""
+    result, model, seen = simulated_model
+    puresvd_wins, total = _per_book_wins(result, model, seen, user_cf_scores)
+    svd_wins, _ = _per_book_wins(result, model, seen, rating_estimates)
+    # Đo được (seed 42): PureSVD 118/127 sách, r̂ 89/127
+    assert total >= 100
+    assert puresvd_wins >= svd_wins
 
 
 def test_item_vectors_closer_within_group(simulated_model):
@@ -412,11 +526,13 @@ def test_train_records_success_run(grid_50x20, _artifacts_dir):
         "filter_rounds",
         "density",
         "rmse_train",
+        "puresvd_factors",
         "fit_seconds",
         "build_seconds",
     }
     assert run.metrics["density"] == 1.0
     assert 0 < run.metrics["rmse_train"] < 2
+    assert run.metrics["puresvd_factors"] == 10
     assert run.artifact_path.startswith("svd/") and run.artifact_path.endswith(".joblib")
     assert (_artifacts_dir / run.artifact_path).is_file()
     assert not list((_artifacts_dir / "svd").glob(".*.tmp"))

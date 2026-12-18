@@ -61,5 +61,8 @@ class Command(BaseCommand):
             self.stdout.write(
                 f"  RMSE trên tập huấn luyện (không phải đánh giá): {metrics.get('rmse_train')}"
             )
+            self.stdout.write(
+                f'  PureSVD (điểm "Dành cho bạn"): {metrics.get("puresvd_factors")} nhân tố'
+            )
             self.stdout.write(f"  Thời gian fit: {metrics.get('fit_seconds')} giây")
         self.stdout.write(f"  File: {run.artifact_path}")
