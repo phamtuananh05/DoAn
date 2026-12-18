@@ -3,13 +3,17 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { refreshSession } from '../api/auth'
 import { getAuthors, getBooks, getCategories, getPublishers } from '../api/catalog'
+import { searchBooks } from '../api/search'
 import { resetBootstrapSession } from '../auth/bootstrap'
 import { setGuestPreferences } from '../lib/guestStorage'
 import { apiError, makeBook, paginated, renderApp } from '../test/utils'
+import type { SearchResponse } from '../types/search'
 
 vi.mock('../api/auth')
 vi.mock('../api/cart')
 vi.mock('../api/catalog')
+vi.mock('../api/recommendations')
+vi.mock('../api/search')
 
 beforeEach(() => {
   resetBootstrapSession()
@@ -26,6 +30,16 @@ beforeEach(() => {
   vi.mocked(getBooks).mockResolvedValue(paginated([makeBook()]))
 })
 
+function searchResponse(): SearchResponse {
+  return {
+    ...paginated([makeBook()]),
+    did_you_mean: null,
+    fallback: null,
+    recommendations_source: null,
+    recommendations: [],
+  }
+}
+
 function lastBooksCall() {
   return vi.mocked(getBooks).mock.calls.at(-1)?.[0]
 }
@@ -41,11 +55,15 @@ describe('trang danh sách sách', () => {
     expect(router.state.location.search).toBe('?category=van-hoc&ordering=price')
   })
 
-  it('từ khóa tìm kiếm trên URL được gửi trong q', async () => {
-    renderApp('/books?q=dac%20nhan%20tam')
+  it('liên kết cũ có từ khóa chuyển sang trang kết quả tìm kiếm, chỉ giữ thể loại', async () => {
+    vi.mocked(searchBooks).mockResolvedValue(searchResponse())
+    const { router } = renderApp('/books?q=x&category=van-hoc&in_stock=true')
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Kết quả tìm kiếm cho “dac nhan tam”' })).toBeInTheDocument()
-    expect(getBooks).toHaveBeenCalledWith({ q: 'dac nhan tam' })
+    await waitFor(() => expect(router.state.location.pathname).toBe('/search'))
+    expect(router.state.location.search).toBe('?q=x&category=van-hoc')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Kết quả tìm kiếm cho “x”' })).toBeInTheDocument()
+    await waitFor(() => expect(searchBooks).toHaveBeenCalledWith({ q: 'x', category: 'van-hoc', page: 1 }))
+    expect(getBooks).not.toHaveBeenCalled()
   })
 
   it('đổi bộ lọc thì cập nhật URL và về trang 1', async () => {
@@ -96,16 +114,16 @@ describe('trang danh sách sách', () => {
     await waitFor(() => expect(lastBooksCall()).toEqual({ min_price: '300000', max_price: '400000' }))
   })
 
-  it('không có kết quả: thông báo rỗng, "Xóa bộ lọc" giữ từ khóa', async () => {
+  it('không có kết quả: thông báo rỗng, "Xóa bộ lọc" giữ cách sắp xếp', async () => {
     const user = userEvent.setup()
     vi.mocked(getBooks).mockResolvedValue(paginated([]))
-    const { router } = renderApp('/books?q=abc&in_stock=true&category=van-hoc')
+    const { router } = renderApp('/books?ordering=price&in_stock=true&category=van-hoc')
 
     expect(await screen.findByRole('heading', { name: 'Không tìm thấy sách phù hợp' })).toBeInTheDocument()
     await user.click(screen.getAllByRole('button', { name: 'Xóa bộ lọc' })[0])
 
-    await waitFor(() => expect(router.state.location.search).toBe('?q=abc'))
-    expect(lastBooksCall()).toEqual({ q: 'abc' })
+    await waitFor(() => expect(router.state.location.search).toBe('?ordering=price'))
+    expect(lastBooksCall()).toEqual({ ordering: 'price' })
   })
 
   it('tham số sai (400) thì bỏ tham số đó và tải lại', async () => {

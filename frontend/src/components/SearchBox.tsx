@@ -12,7 +12,6 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useAuth } from '../hooks/useAuth'
 import {
   SUGGEST_MIN_LENGTH,
-  forgetEmptySearchSuggestions,
   keywordLength,
   useEmptySearchSuggestions,
   useTypingSearchSuggestions,
@@ -88,7 +87,7 @@ function isComposingKey(event: KeyboardEvent<HTMLInputElement>): boolean {
  * - trạng thái 1 (ô rỗng): tìm kiếm gần đây, từ khóa phổ biến, sách gợi ý;
  * - 1 ký tự: không gọi API;
  * - trạng thái 2 (từ 2 ký tự): sách, tác giả, thể loại, chờ 300 ms sau lần gõ cuối.
- * Gửi tìm kiếm chuyển tới trang kết quả (`searchPath`). Combobox theo ARIA, dùng được bằng bàn phím.
+ * Gửi tìm kiếm chuyển tới trang kết quả /search (`searchPath`). Combobox theo ARIA, dùng được bằng bàn phím.
  */
 export function SearchBox({ className = '' }: { className?: string }) {
   const navigate = useNavigate()
@@ -160,10 +159,9 @@ export function SearchBox({ className = '' }: { className?: string }) {
       go('/books')
       return
     }
-    // Khách vãng lai lưu lịch sử trên trình duyệt; khách hàng có lịch sử trên server (search_logs),
-    // quản trị viên không lưu
+    // Khách vãng lai lưu lịch sử trên trình duyệt; khách hàng có lịch sử trên server (search_logs,
+    // trang kết quả xóa bộ nhớ đệm gợi ý ô rỗng sau khi server ghi), quản trị viên không lưu
     if (isGuest) addSearchHistory(keyword)
-    else if (isCustomer) forgetEmptySearchSuggestions()
     setValue(keyword)
     go(searchPath(keyword))
   }

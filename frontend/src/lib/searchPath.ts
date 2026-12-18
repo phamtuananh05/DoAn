@@ -9,12 +9,13 @@ export function normalizeKeyword(keyword: string): string {
   return keyword.normalize('NFC').trim().replace(/\s+/g, ' ')
 }
 
-// Trang kết quả tìm kiếm. Tạm dùng /books?q= cho tới khi có trang /search (B20e chỉ cần đổi hai hàm dưới).
-export function searchPath(keyword: string): string {
-  return `/books?q=${encodeURIComponent(normalizeKeyword(keyword))}`
+// Trang kết quả tìm kiếm /search (04-goi-y.md mục 8, trạng thái 3 và 4), giữ thể loại đang lọc nếu có
+export function searchPath(keyword: string, category?: string): string {
+  const path = `/search?q=${encodeURIComponent(normalizeKeyword(keyword))}`
+  return category ? `${path}&category=${encodeURIComponent(category)}` : path
 }
 
 // Từ khóa đang tìm theo URL hiện tại (rỗng nếu không ở trang kết quả tìm kiếm)
 export function keywordFromLocation(pathname: string, searchParams: URLSearchParams): string {
-  return pathname === '/books' ? (searchParams.get('q') ?? '') : ''
+  return pathname === '/search' ? (searchParams.get('q') ?? '') : ''
 }

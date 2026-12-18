@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getMe, refreshSession } from '../api/auth'
 import { getBooks, getCategories, getPublishers } from '../api/catalog'
 import { getHomeRecommendations, getPopularRecommendations } from '../api/recommendations'
-import { getEmptySearchSuggestions, getTypingSearchSuggestions } from '../api/search'
+import { getEmptySearchSuggestions, getTypingSearchSuggestions, searchBooks } from '../api/search'
 import { resetBootstrapSession } from '../auth/bootstrap'
 import { SUGGEST_DEBOUNCE_MS } from '../hooks/useSearchSuggestions'
 import { addSearchHistory, getSearchHistory, setGuestPreferences } from '../lib/guestStorage'
@@ -45,6 +45,14 @@ beforeEach(() => {
   vi.mocked(getPopularRecommendations).mockResolvedValue({ source: 'popularity', results: [] })
   vi.mocked(getEmptySearchSuggestions).mockResolvedValue(emptySuggestions())
   vi.mocked(getTypingSearchSuggestions).mockResolvedValue(typing())
+  // Gửi tìm kiếm chuyển tới trang /search
+  vi.mocked(searchBooks).mockResolvedValue({
+    ...paginated([]),
+    did_you_mean: null,
+    fallback: null,
+    recommendations_source: null,
+    recommendations: [],
+  })
 })
 
 afterEach(() => {
@@ -265,29 +273,22 @@ describe('gửi tìm kiếm', () => {
 
     await user.type(searchBox(), '  dac   nhan tam {Enter}')
 
-    expect(router.state.location.pathname).toBe('/books')
+    expect(router.state.location.pathname).toBe('/search')
     expect(router.state.location.search).toBe('?q=dac%20nhan%20tam')
     expect(getSearchHistory()).toEqual(['dac nhan tam'])
     expect(searchBox()).toHaveValue('dac nhan tam')
     expect(searchBox()).toHaveAttribute('aria-expanded', 'false')
   })
 
-  it('khách hàng không ghi lịch sử vào trình duyệt; lần mở sau gọi lại gợi ý ô rỗng', async () => {
+  it('khách hàng không ghi lịch sử vào trình duyệt', async () => {
     const user = userEvent.setup()
     loggedInAs('customer')
     const { router } = await openPage()
 
-    await user.click(searchBox())
-    await suggestionList()
-    expect(getEmptySearchSuggestions).toHaveBeenCalledTimes(1)
     await user.type(searchBox(), 'abc{Enter}')
+    expect(router.state.location.pathname).toBe('/search')
     expect(router.state.location.search).toBe('?q=abc')
     expect(getSearchHistory()).toEqual([])
-
-    await user.clear(searchBox())
-    await suggestionList()
-    // Khóa gợi ý ô rỗng đã bị xóa (recent_keywords có thể đã đổi): gọi lại server
-    await waitFor(() => expect(getEmptySearchSuggestions).toHaveBeenCalledTimes(2))
   })
 
   it('khách vãng lai mở lại ô rỗng thì dùng bộ nhớ đệm', async () => {

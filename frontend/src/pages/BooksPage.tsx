@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Navigate, useSearchParams } from 'react-router'
 import { getBooks, getCategories, getPublishers } from '../api/catalog'
 import { getApiError } from '../api/errors'
 import { BookFilterPanel, type FilterPatch } from '../components/books/BookFilterPanel'
 import { BookGrid } from '../components/books/BookGrid'
 import { Button } from '../components/ui/Button'
-import { buttonClasses } from '../components/ui/buttonClasses'
 import { Select } from '../components/ui/fields'
 import { Modal } from '../components/ui/Modal'
 import { Pagination } from '../components/ui/Pagination'
@@ -21,6 +20,7 @@ import {
   toListParams,
   type BookFilters,
 } from '../lib/bookFilters'
+import { searchPath } from '../lib/searchPath'
 import type { AuthorBrief, BookSummary } from '../types/catalog'
 
 // Kích thước trang mặc định của API (03-api.md mục 1.4)
@@ -60,7 +60,8 @@ export function BooksPage() {
   const page = useMemo(() => readPage(new URLSearchParams(query)), [query])
 
   const loadBooks = useCallback(() => getBooks(toListParams(filters, page)), [filters, page])
-  const books = useAsync(loadBooks)
+  // Có từ khóa thì trang này chỉ chuyển sang /search (bên dưới), không gọi API
+  const books = useAsync(loadBooks, { enabled: !filters.q })
   const categories = useAsync(getCategories)
   const publishers = useAsync(getPublishers)
 
@@ -123,9 +124,13 @@ export function BooksPage() {
     setPickedAuthors((prev) => ({ ...prev, [String(author.id)]: author.name }))
   }
 
+  // Liên kết cũ /books?q=: chuyển sang trang kết quả tìm kiếm, chỉ giữ thể loại
+  // (/api/search chỉ nhận q, category, page)
+  if (filters.q) return <Navigate replace to={searchPath(filters.q, filters.category)} />
+
   const categoryList = categories.data ?? []
   const category = filters.category ? categoryList.find((c) => c.slug === filters.category) : undefined
-  const title = filters.q ? `Kết quả tìm kiếm cho “${filters.q}”` : (category?.name ?? 'Tất cả sách')
+  const title = category?.name ?? 'Tất cả sách'
   const results = books.data?.results
   const activeCount = countActiveFilters(filters)
   const totalPages = books.data ? Math.max(1, Math.ceil(books.data.count / PAGE_SIZE)) : 1
@@ -141,13 +146,7 @@ export function BooksPage() {
     />
   )
 
-  const emptyAction = hasActiveFilters(filters) ? (
-    <Button onClick={clearFilters}>Xóa bộ lọc</Button>
-  ) : filters.q ? (
-    <Link to="/books" className={buttonClasses('primary')}>
-      Xem tất cả sách
-    </Link>
-  ) : null
+  const emptyAction = hasActiveFilters(filters) ? <Button onClick={clearFilters}>Xóa bộ lọc</Button> : null
 
   return (
     <div className="flex flex-col gap-6">

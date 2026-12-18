@@ -239,9 +239,10 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
   - *Tài liệu:* `04-goi-y.md` mục 9.1; `03-api.md` mục 10.3.
   - *Tiêu chí:* bấm nút thì thấy trạng thái chuyển `running` → `success`; `all` trả `run_ids` gồm hai lần chạy; bấm lần hai khi đang chạy bị chặn (409); lần chạy treo quá 30 phút không còn chặn; huấn luyện lỗi vẫn giữ mô hình cũ.
 
-- [ ] **B20. Tích hợp gợi ý vào giao diện**
+- [x] **B20. Tích hợp gợi ý vào giao diện**
   - Các khối gợi ý ở trang chủ, chi tiết sách, giỏ hàng, kết quả tìm kiếm.
   - Ô tìm kiếm với 4 trạng thái gợi ý (chờ 300 ms sau lần gõ cuối), thay cho ô tìm kiếm đơn giản ở B11.
+  - *Chia năm phần* (kế hoạch chi tiết ở `docs/ke-hoach-B20.md`, đã xóa sau B20e; giao diện gợi ý và tìm kiếm ghi ở `docs/06-giao-dien.md`): **B20a** (nền tảng: kiểu, API, bộ nhớ đệm phía client, `BookShelf`, `RecommendationSection`, `ErrorBoundary`), **B20b** (trang chủ, chọn lại thể loại quan tâm của khách vãng lai), **B20c** (chi tiết sách, giỏ hàng), **B20d** (ô tìm kiếm 4 trạng thái), **B20e** (trang kết quả tìm kiếm `/search`, hoàn thiện tài liệu); mỗi phần một nhật ký `nhat-ky/B20x.md`.
   - *Tài liệu:* `04-goi-y.md` mục 7, 8.
   - *Test frontend:* ô tìm kiếm (chờ 300 ms, đúng trạng thái theo độ dài từ khóa, lưu lịch sử khách vãng lai).
   - *Tiêu chí:* đăng nhập bằng tài khoản mô phỏng thấy gợi ý khác với khách vãng lai.

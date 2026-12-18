@@ -48,6 +48,24 @@ Ngoài màu: `--font-sans` (phông chữ), `--radius-card` (12px, thẻ và hộ
 - Nội dung người dùng nhập (bình luận, ghi chú, họ tên, địa chỉ, mô tả sách) hiển thị bằng `{text}` với `whitespace-pre-line`, **không** dùng `dangerouslySetInnerHTML` (thêm luật kiểm tra bằng `grep` trong phần kiểm tra).
 - Tiền: `formatPrice` → `86.000đ`; ngày giờ: `formatDateTime` → `15/01/2027 14:30` theo `Asia/Ho_Chi_Minh` (`src/lib/format.ts`).
 
+## Gợi ý và tìm kiếm (B20)
+
+**Khối gợi ý** (`src/components/recommendations/`):
+- `BookShelf`: tiêu đề, câu mô tả nguồn, **kệ cuộn ngang** (scroll-snap, không thư viện; điện thoại thấy khoảng 2,5 thẻ, vuốt để xem tiếp; nút cuộn trái/phải từ `sm`); trạng thái tải (`BookCardSkeleton`), lỗi (`ErrorState` + "Thử lại"), rỗng (ẩn cả khối hoặc nội dung `empty`); prop `renderAction` đặt nút dưới từng thẻ (ví dụ "Thêm vào giỏ" ở giỏ hàng).
+- `RecommendationSection`: tự tải qua bộ nhớ đệm phía client (`useRecommendations`), đủ ba trạng thái tải/lỗi/rỗng; `hideWhen` ẩn khối theo dữ liệu (ví dụ "Người đọc sách này cũng thích" chỉ hiện khi `source = 'cf'`); mỗi khối bọc `ErrorBoundary` riêng (`src/components/ui/ErrorBoundary.tsx`) nên lỗi API hay lỗi hiển thị của một khối không làm hỏng trang.
+- Câu mô tả nguồn lấy từ `src/lib/recommendationSource.ts::describeSource` (`hybrid` "Dựa trên những sách bạn đã xem, mua và đánh giá", `cb`, `cf`, `preference`, `popularity`), không viết lại trong component.
+- Bộ nhớ đệm phía client (`src/recommendations/cache.ts`): chỉ trong bộ nhớ (không `localStorage`), khóa theo người dùng + endpoint + tham số, giữ 60 giây; hai nhóm `user` (trang chủ, giỏ hàng, gợi ý ô tìm kiếm rỗng) và `shared` (bán chạy, đánh giá cao, sách tương tự, also-liked). Hành vi làm đổi gợi ý gọi `invalidateRecommendations('user')`; đặt hàng, hủy đơn, đổi người dùng gọi `invalidateRecommendations('all')` (khớp bảng xóa đệm `04-goi-y.md` mục 9.2). Chỉ khối thuộc nhóm bị xóa tự tải lại.
+
+**Ô tìm kiếm** (`src/components/SearchBox.tsx`, hook `src/hooks/useSearchSuggestions.ts`; hai vị trí trong header máy tính và điện thoại):
+- Bốn trạng thái theo `04-goi-y.md` mục 8: ô rỗng (tìm kiếm gần đây, từ khóa phổ biến, sách gợi ý), 1 ký tự ("Nhập thêm để tìm", không gọi API), từ 2 ký tự (sách, tác giả, thể loại; chờ **300 ms** sau lần gõ cuối, `AbortController` hủy request cũ), gửi tìm kiếm → trang `/search`.
+- Combobox theo ARIA (`role="combobox"`, `aria-expanded`, `aria-controls`, `aria-activedescendant`), phím ↑ ↓ Enter Esc, đóng khi bấm ra ngoài. Bộ gõ đang ghép chữ (bộ gõ tiếng Việt, bàn phím điện thoại) thì bỏ qua Enter/↑/↓/Esc. Từ khóa chuẩn hóa NFC, bỏ và gộp khoảng trắng (`src/lib/searchPath.ts`), tối đa 100 ký tự.
+- Hộp gợi ý toàn chiều ngang dưới header trên điện thoại, cuộn được khi dài; 429/lỗi mạng thì ẩn phần gợi ý, ô vẫn gửi được.
+
+**Trang kết quả tìm kiếm** (`src/pages/SearchPage.tsx`, `/search?q=&category=&page=`):
+- Tiêu đề "Kết quả tìm kiếm cho “…”", số kết quả, bộ lọc thể loại (`Select`), "Có phải bạn muốn tìm: **X**" (`Alert` loại `info`, liên kết giữ thể loại) khi server trả `did_you_mean`.
+- Có kết quả: `BookGrid` + `Pagination` (20/trang), dưới là kệ "Có thể bạn cũng thích". Không có kết quả: `EmptyState` "Không tìm thấy sách phù hợp" rồi kệ dự phòng ("Sách có nội dung gần với từ khóa" hoặc "Sách bán chạy").
+- Đường dẫn tới trang này luôn tạo bằng `searchPath`; `/books?q=` (liên kết cũ) tự chuyển sang `/search` (giữ `q`, `category`).
+
 ## Biểu đồ (khu quản trị)
 
 - Dùng **Recharts**, chỉ trong khu quản trị (trang tải riêng bằng `React.lazy`, Recharts nằm trong chunk riêng, khu khách hàng không import).

@@ -185,7 +185,7 @@ Thể loại, tác giả, nhà xuất bản sắp xếp theo tên đã bỏ dấ
 | `publisher` | `3` | Lọc theo id nhà xuất bản |
 | `min_price`, `max_price` | `50000`, `200000` | Khoảng giá |
 | `in_stock` | `true` | Chỉ sách còn hàng |
-| `q` | `dac nhan tam` | Tìm đơn giản: lọc bằng `unaccent` + `ILIKE` trên tên sách và tên tác giả. Ô tìm kiếm dùng tham số này đến B20 (thay bằng `/api/search`). Mọi sách khớp ở đây đều có trong kết quả `/api/search` |
+| `q` | `dac nhan tam` | Tìm đơn giản: lọc bằng `unaccent` + `ILIKE` trên tên sách và tên tác giả. Giao diện không còn dùng tham số này từ B20: ô tìm kiếm dùng `/api/search`, đường dẫn `/books?q=` chuyển sang trang `/search`. Mọi sách khớp ở đây đều có trong kết quả `/api/search` |
 | `ids` | `5,9,14` | Lấy nhiều sách theo id (dùng cho giỏ hàng của khách vãng lai), tối đa **100 id**. **Không** trả sách bị ẩn; frontend tự xóa các sách không còn được trả về khỏi giỏ trên trình duyệt. Kết quả vẫn phân trang: frontend gửi kèm `page_size=100` |
 | `ordering` | `-created_at`, `price`, `-price`, `-sold_count`, `-avg_rating` | Sắp xếp. Mặc định `-created_at`; giá trị bằng nhau thì sách mới thêm (id lớn hơn) đứng trước |
 

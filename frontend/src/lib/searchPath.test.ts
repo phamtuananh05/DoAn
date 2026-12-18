@@ -12,13 +12,20 @@ describe('từ khóa tìm kiếm', () => {
   })
 
   it('đường dẫn tìm kiếm mã hóa từ khóa đã chuẩn hóa', () => {
-    expect(searchPath(' dac  nhan tam ')).toBe('/books?q=dac%20nhan%20tam')
+    expect(searchPath(' dac  nhan tam ')).toBe('/search?q=dac%20nhan%20tam')
     expect(searchPath(NFD)).toBe(searchPath(NFC))
-    expect(searchPath('a&b')).toBe('/books?q=a%26b')
+    expect(searchPath('a&b')).toBe('/search?q=a%26b')
+  })
+
+  it('đường dẫn tìm kiếm giữ thể loại nếu có', () => {
+    expect(searchPath('harry', 'van-hoc')).toBe('/search?q=harry&category=van-hoc')
+    expect(searchPath('harry', '')).toBe('/search?q=harry')
+    expect(searchPath('harry', undefined)).toBe('/search?q=harry')
   })
 
   it('đọc từ khóa từ URL trang kết quả', () => {
-    expect(keywordFromLocation('/books', new URLSearchParams('q=abc'))).toBe('abc')
+    expect(keywordFromLocation('/search', new URLSearchParams('q=abc'))).toBe('abc')
+    expect(keywordFromLocation('/books', new URLSearchParams('q=abc'))).toBe('')
     expect(keywordFromLocation('/cart', new URLSearchParams('q=abc'))).toBe('')
   })
 })

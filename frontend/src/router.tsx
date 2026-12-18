@@ -26,6 +26,7 @@ import { NotFoundPage } from './pages/NotFoundPage'
 import { OrderDetailPage } from './pages/OrderDetailPage'
 import { OrdersPage } from './pages/OrdersPage'
 import { RegisterPage } from './pages/RegisterPage'
+import { SearchPage } from './pages/SearchPage'
 import { WishlistPage } from './pages/WishlistPage'
 
 
@@ -41,6 +42,8 @@ export const routes: RouteObject[] = [
           { index: true, element: <HomePage /> },
           { path: 'books', element: <BooksPage /> },
           { path: 'books/:slug', element: <BookDetailPage /> },
+          // Kết quả tìm kiếm (04-goi-y.md mục 8, trạng thái 3 và 4)
+          { path: 'search', element: <SearchPage /> },
           // Giỏ hàng công khai (BR03): khách vãng lai dùng localStorage
           { path: 'cart', element: <CartPage /> },
           { path: 'login', element: <LoginPage /> },
