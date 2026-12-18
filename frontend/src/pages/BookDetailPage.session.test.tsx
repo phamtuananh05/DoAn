@@ -49,6 +49,8 @@ it('tải lại trang chi tiết khi đã đăng nhập: request chi tiết sác
     '/me': makeUser('customer'),
     '/books/dac-nhan-tam': makeBookDetail({ is_in_wishlist: true }),
     '/books/dac-nhan-tam/reviews': paginated([]),
+    '/books/dac-nhan-tam/similar': { source: 'cb', results: [] },
+    '/books/dac-nhan-tam/also-liked': { source: 'cb', results: [] },
     '/cart': { items: [], subtotal: 0 },
   })
 

@@ -2,12 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { getBook } from '../api/catalog'
 import { getApiError } from '../api/errors'
+import { getAlsoLikedBooks, getSimilarBooks } from '../api/recommendations'
 import { addToWishlist, removeFromWishlist } from '../api/wishlist'
 import { addToCartErrorMessage } from '../cart/cartMessages'
 import { BookCover } from '../components/books/BookCover'
 import { Price } from '../components/books/Price'
 import { QuantityStepper } from '../components/books/QuantityStepper'
 import { RatingStars } from '../components/books/RatingStars'
+import { RecommendationSection } from '../components/recommendations/RecommendationSection'
 import { REVIEW_SECTION_ID, ReviewSection } from '../components/books/ReviewSection'
 import { CartIcon, HeartIcon } from '../components/icons'
 import { Alert } from '../components/ui/Alert'
@@ -20,6 +22,7 @@ import { useCart } from '../hooks/useCart'
 import { errorMessage } from '../lib/apiMessages'
 import { loginPathWithNext } from '../lib/redirect'
 import type { BookDetail } from '../types/catalog'
+import type { RecommendationList } from '../types/recommendation'
 import { NotFoundPage } from './NotFoundPage'
 
 function DetailSkeleton() {
@@ -132,6 +135,42 @@ function PurchaseBox({
   )
 }
 
+// Số khung giữ chỗ khi đang tải một kệ sách (như trang chủ)
+const SHELF_SKELETONS = 6
+
+// "Người đọc sách này cũng thích" chỉ hiện khi có kết quả CF; CB/Popularity sẽ lặp khối "Sách tương tự"
+const notCollaborative = (list: RecommendationList) => list.source !== 'cf'
+
+// Hai khối gợi ý theo sách đang xem (UC06). Chỉ gắn khi sách đã tải xong (sách 404 không gọi);
+// hai khối tải song song, không chặn phần chi tiết.
+function BookRecommendations({ slug }: { slug: string }) {
+  const loadSimilar = useCallback(() => getSimilarBooks(slug), [slug])
+  const loadAlsoLiked = useCallback(() => getAlsoLikedBooks(slug), [slug])
+  return (
+    <>
+      {/* Không hiện câu mô tả nguồn: câu của `cb` nói về "sách bạn quan tâm", không hợp khối theo một cuốn */}
+      <RecommendationSection
+        headingId="book-similar"
+        title={(source) => (source === 'popularity' ? 'Sách bán chạy' : 'Sách tương tự')}
+        cacheKey={`similar:${slug}`}
+        group="shared"
+        load={loadSimilar}
+        showSource={false}
+        skeletonCount={SHELF_SKELETONS}
+      />
+      <RecommendationSection
+        headingId="book-also-liked"
+        title="Người đọc sách này cũng thích"
+        cacheKey={`also-liked:${slug}`}
+        group="shared"
+        load={loadAlsoLiked}
+        hideWhen={notCollaborative}
+        skeletonCount={SHELF_SKELETONS}
+      />
+    </>
+  )
+}
+
 function BookDetailView({ slug }: { slug: string }) {
   const { status } = useAuth()
   const loadBook = useCallback(() => getBook(slug), [slug])
@@ -233,6 +272,8 @@ function BookDetailView({ slug }: { slug: string }) {
           <p className="whitespace-pre-line break-words leading-relaxed text-text">{data.description}</p>
         </section>
       )}
+
+      <BookRecommendations slug={slug} />
 
       <ReviewSection book={data} onReviewSaved={book.reload} />
     </div>

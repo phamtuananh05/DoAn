@@ -69,8 +69,8 @@ Kiểu, API, cache + `useRecommendations`, `BookShelf`, `RecommendationSection`,
 - Cập nhật UC01 (`01-yeu-cau.md`).
 *Test:* khách vãng lai gửi `category_ids` từ `localStorage`, khách hàng không gửi; tiêu đề/mô tả đúng `source`; một khối lỗi thì hai khối còn lại vẫn hiện; đổi thể loại thì "Dành cho bạn" gọi lại API với id mới.
 
-### B20c — Chi tiết sách và giỏ hàng
-- Chi tiết sách: hai khối tách biệt dưới "Giới thiệu sách"/trên đánh giá: "Sách tương tự" (`/similar`; `source = popularity` thì tiêu đề "Sách bán chạy"), "Người đọc sách này cũng thích" (`/also-liked`, **chỉ hiện khi `source = 'cf'`**). Gọi song song với chi tiết, không chặn trang; sách 404 thì không gọi.
+### B20c — Chi tiết sách và giỏ hàng ✅ (nhật ký `nhat-ky/B20c.md`)
+- Chi tiết sách: hai khối tách biệt dưới "Giới thiệu sách"/trên đánh giá: "Sách tương tự" (`/similar`; `source = popularity` thì tiêu đề "Sách bán chạy"), "Người đọc sách này cũng thích" (`/also-liked`, **chỉ hiện khi `source = 'cf'`**). Chỉ gắn khi chi tiết sách tải xong (sách 404 không gọi); hai khối tải song song với nhau, không chặn phần chi tiết.
 - Giỏ hàng: "Có thể bạn cần thêm" (`/recommendations/cart`, 6 sách) dưới giỏ, cả khi giỏ rỗng (Popularity). Khách vãng lai gửi `book_ids` từ giỏ tạm; khách hàng không gửi. Khóa cache gồm tập id trong giỏ → đổi giỏ thì tải lại. Nút "Thêm vào giỏ" (1 cuốn) qua `useCart().addToCart`, thành công thì tải lại giỏ + khối gợi ý; quản trị viên không thấy khối (`AdminShoppingNotice`).
 *Test:* hai khối gọi đúng API; also-liked `cb` thì ẩn; khách vãng lai gửi `book_ids` đúng giỏ; bấm "Thêm vào giỏ" thì sách vào giỏ và gợi ý được tải lại; khối gợi ý lỗi trang giỏ vẫn dùng được.
 

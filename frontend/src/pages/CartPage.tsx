@@ -6,6 +6,7 @@ import { getApiError } from '../api/errors'
 import { addToCartErrorMessage } from '../cart/cartMessages'
 import { AdminShoppingNotice } from '../components/AdminShoppingNotice'
 import { CartLineRow } from '../components/cart/CartLineRow'
+import { CartRecommendations } from '../components/cart/CartRecommendations'
 import { CartIcon } from '../components/icons'
 import { Alert } from '../components/ui/Alert'
 import { Button } from '../components/ui/Button'
@@ -223,23 +224,31 @@ function GuestCart() {
   const canCheckout = lines.some((line) => line.stock > 0)
 
   return (
-    <CartView
-      lines={lines}
-      subtotal={subtotal}
-      busyBookId={null}
-      notice={
-        removed > 0 && (
-          <Alert variant="info">{removed} sách không còn bán đã được bỏ khỏi giỏ.</Alert>
-        )
-      }
-      error={error}
-      canCheckout={canCheckout}
-      blockedReason={canCheckout ? undefined : 'Các sách trong giỏ đều đã hết hàng.'}
-      // BR05: khách vãng lai phải đăng nhập trước khi đặt hàng
-      onCheckout={() => void navigate(loginPathWithNext(CHECKOUT_PATH))}
-      onQuantityChange={handleQuantityChange}
-      onRemove={handleRemove}
-    />
+    <div className="flex flex-col gap-8">
+      <CartView
+        lines={lines}
+        subtotal={subtotal}
+        busyBookId={null}
+        notice={
+          removed > 0 && (
+            <Alert variant="info">{removed} sách không còn bán đã được bỏ khỏi giỏ.</Alert>
+          )
+        }
+        error={error}
+        canCheckout={canCheckout}
+        blockedReason={canCheckout ? undefined : 'Các sách trong giỏ đều đã hết hàng.'}
+        // BR05: khách vãng lai phải đăng nhập trước khi đặt hàng
+        onCheckout={() => void navigate(loginPathWithNext(CHECKOUT_PATH))}
+        onQuantityChange={handleQuantityChange}
+        onRemove={handleRemove}
+      />
+      {/* Gửi id các sách còn trong giỏ (đã bỏ sách không còn bán); thêm sách gợi ý thì đọc lại giỏ */}
+      <CartRecommendations
+        bookIds={lines.map((line) => line.book.id)}
+        sendBookIds
+        onAdded={cart.reload}
+      />
+    </div>
   )
 }
 
@@ -320,19 +329,23 @@ function CustomerCart() {
   const hasProblem = items.some((line) => lineProblem(line) !== null)
 
   return (
-    <CartView
-      lines={items}
-      subtotal={subtotal}
-      busyBookId={busyBookId}
-      error={error}
-      canCheckout={items.length > 0 && !hasProblem && busyBookId === null}
-      blockedReason={
-        hasProblem ? 'Xóa sách ngừng kinh doanh hoặc giảm số lượng trước khi đặt hàng.' : undefined
-      }
-      onCheckout={() => void navigate(CHECKOUT_PATH)}
-      onQuantityChange={(line, quantity) => void handleQuantityChange(line, quantity)}
-      onRemove={(line) => void handleRemove(line)}
-    />
+    <div className="flex flex-col gap-8">
+      <CartView
+        lines={items}
+        subtotal={subtotal}
+        busyBookId={busyBookId}
+        error={error}
+        canCheckout={items.length > 0 && !hasProblem && busyBookId === null}
+        blockedReason={
+          hasProblem ? 'Xóa sách ngừng kinh doanh hoặc giảm số lượng trước khi đặt hàng.' : undefined
+        }
+        onCheckout={() => void navigate(CHECKOUT_PATH)}
+        onQuantityChange={(line, quantity) => void handleQuantityChange(line, quantity)}
+        onRemove={(line) => void handleRemove(line)}
+      />
+      {/* Server đọc giỏ của tài khoản; addCartItem đã xóa bộ nhớ đệm nhóm `user`, tải lại giỏ để khớp */}
+      <CartRecommendations bookIds={items.map((line) => line.book.id)} sendBookIds={false} onAdded={reload} />
+    </div>
   )
 }
 

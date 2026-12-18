@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getMe, refreshSession } from '../api/auth'
 import { addCartItem, getCart } from '../api/cart'
 import { getBook, getBookReviews } from '../api/catalog'
+import { getAlsoLikedBooks, getSimilarBooks } from '../api/recommendations'
 import { createReview, updateReview } from '../api/reviews'
 import { addToWishlist, removeFromWishlist } from '../api/wishlist'
 import { resetBootstrapSession } from '../auth/bootstrap'
@@ -17,6 +18,7 @@ vi.mock('../api/cart')
 vi.mock('../api/catalog')
 vi.mock('../api/wishlist')
 vi.mock('../api/reviews')
+vi.mock('../api/recommendations')
 
 const PATH = '/books/dac-nhan-tam'
 const XSS = '<img src=x onerror=alert(1)>'
@@ -27,6 +29,9 @@ beforeEach(() => {
   setGuestPreferences({ category_ids: [], answered: true })
   vi.mocked(getBookReviews).mockResolvedValue(paginated([]))
   vi.mocked(getCart).mockResolvedValue({ items: [], subtotal: 0 })
+  // Mặc định không có sách gợi ý: hai khối gợi ý ẩn
+  vi.mocked(getSimilarBooks).mockResolvedValue({ source: 'cb', results: [] })
+  vi.mocked(getAlsoLikedBooks).mockResolvedValue({ source: 'cb', results: [] })
 })
 
 function guest() {
@@ -361,5 +366,94 @@ describe('đánh giá', () => {
 
     await waitFor(() => expect(updateReview).toHaveBeenCalledWith(7, { rating: 2, comment: 'Ý kiến cũ' }))
     expect(createReview).not.toHaveBeenCalled()
+  })
+})
+
+describe('gợi ý ở chi tiết sách', () => {
+  const SIMILAR = makeBook({ id: 21, slug: 'quang-ganh-lo-di', title: 'Quẳng Gánh Lo Đi' })
+  const ALSO_LIKED = makeBook({ id: 22, slug: 'nha-gia-kim', title: 'Nhà Giả Kim' })
+
+  it('sách tải xong thì gọi hai API theo slug, hiện hai khối trước phần đánh giá', async () => {
+    guest()
+    bookIs()
+    vi.mocked(getSimilarBooks).mockResolvedValue({ source: 'cb', results: [SIMILAR] })
+    vi.mocked(getAlsoLikedBooks).mockResolvedValue({ source: 'cf', results: [ALSO_LIKED] })
+    await openPage()
+
+    const similar = await screen.findByRole('region', { name: 'Sách tương tự' })
+    const alsoLiked = await screen.findByRole('region', { name: 'Người đọc sách này cũng thích' })
+    expect(getSimilarBooks).toHaveBeenCalledWith('dac-nhan-tam')
+    expect(getAlsoLikedBooks).toHaveBeenCalledWith('dac-nhan-tam')
+    expect((await within(similar).findByRole('link', { name: /Quẳng Gánh Lo Đi/ }))).toBeInTheDocument()
+    expect((await within(alsoLiked).findByRole('link', { name: /Nhà Giả Kim/ }))).toBeInTheDocument()
+    expect(within(alsoLiked).getByText('Từ những độc giả có cùng sở thích với bạn')).toBeInTheDocument()
+    // "Sách tương tự" không hiện câu mô tả nguồn
+    expect(within(similar).queryByText('Dựa trên nội dung những sách bạn quan tâm')).not.toBeInTheDocument()
+    // Đứng trước khối đánh giá
+    const reviews = screen.getByRole('heading', { level: 2, name: /Đánh giá/ })
+    expect(alsoLiked.compareDocumentPosition(reviews) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('"Người đọc sách này cũng thích" không phải CF thì ẩn, "Sách tương tự" vẫn hiện', async () => {
+    guest()
+    bookIs()
+    vi.mocked(getSimilarBooks).mockResolvedValue({ source: 'cb', results: [SIMILAR] })
+    vi.mocked(getAlsoLikedBooks).mockResolvedValue({ source: 'cb', results: [ALSO_LIKED] })
+    await openPage()
+
+    expect(await screen.findByRole('region', { name: 'Sách tương tự' })).toBeInTheDocument()
+    await waitFor(() => expect(getAlsoLikedBooks).toHaveBeenCalled())
+    expect(screen.queryByRole('region', { name: 'Người đọc sách này cũng thích' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Nhà Giả Kim/ })).not.toBeInTheDocument()
+  })
+
+  it('"Sách tương tự" dự phòng bằng sách phổ biến thì đổi tiêu đề thành "Sách bán chạy"', async () => {
+    guest()
+    bookIs()
+    vi.mocked(getSimilarBooks).mockResolvedValue({ source: 'popularity', results: [SIMILAR] })
+    await openPage()
+
+    expect(await screen.findByRole('region', { name: 'Sách bán chạy' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Sách tương tự' })).not.toBeInTheDocument()
+  })
+
+  it('sách 404 thì không gọi API gợi ý', async () => {
+    guest()
+    vi.mocked(getBook).mockRejectedValue(apiError(404, 'NOT_FOUND'))
+    renderApp(PATH)
+
+    expect(await screen.findByRole('heading', { name: 'Không tìm thấy trang' })).toBeInTheDocument()
+    expect(getSimilarBooks).not.toHaveBeenCalled()
+    expect(getAlsoLikedBooks).not.toHaveBeenCalled()
+  })
+
+  it('đang chờ chi tiết sách thì chưa gọi API gợi ý', async () => {
+    guest()
+    let finish: (book: BookDetail) => void = () => {}
+    vi.mocked(getBook).mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    renderApp(PATH)
+
+    expect(await screen.findByLabelText('Đang tải sách')).toBeInTheDocument()
+    expect(getSimilarBooks).not.toHaveBeenCalled()
+
+    finish(makeBookDetail())
+    expect(await screen.findByRole('heading', { level: 1, name: 'Đắc Nhân Tâm' })).toBeInTheDocument()
+    await waitFor(() => expect(getSimilarBooks).toHaveBeenCalledTimes(1))
+  })
+
+  it('khối gợi ý lỗi thì có "Thử lại" trong khối, phần còn lại của trang vẫn dùng được', async () => {
+    const user = userEvent.setup()
+    guest()
+    bookIs()
+    vi.mocked(getSimilarBooks)
+      .mockRejectedValueOnce(apiError(500, 'INTERNAL_ERROR', 'Lỗi máy chủ'))
+      .mockResolvedValue({ source: 'cb', results: [SIMILAR] })
+    await openPage()
+
+    const similar = await screen.findByRole('region', { name: 'Sách tương tự' })
+    await user.click(await within(similar).findByRole('button', { name: 'Thử lại' }))
+    expect(await within(similar).findByRole('link', { name: /Quẳng Gánh Lo Đi/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Thêm vào giỏ' })).toBeEnabled()
+    expect(screen.getByRole('heading', { level: 2, name: /Đánh giá/ })).toBeInTheDocument()
   })
 })

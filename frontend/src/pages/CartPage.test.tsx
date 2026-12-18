@@ -1,9 +1,10 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getMe, refreshSession } from '../api/auth'
-import { getCart, removeCartItem, updateCartItem } from '../api/cart'
+import { addCartItem, getCart, removeCartItem, updateCartItem } from '../api/cart'
 import { getBooksByIds } from '../api/catalog'
+import { getCartRecommendations } from '../api/recommendations'
 import { resetBootstrapSession } from '../auth/bootstrap'
 import { addGuestCartItem, getGuestCart, setGuestPreferences } from '../lib/guestStorage'
 import { apiError, makeBook, makeCartLine, makeUser, renderApp } from '../test/utils'
@@ -12,10 +13,13 @@ import type { Role } from '../types/auth'
 vi.mock('../api/auth')
 vi.mock('../api/cart')
 vi.mock('../api/catalog')
+vi.mock('../api/recommendations')
 
 beforeEach(() => {
   resetBootstrapSession()
   setGuestPreferences({ category_ids: [], answered: true })
+  // Mặc định không có sách gợi ý: khối "Có thể bạn cần thêm" ẩn
+  vi.mocked(getCartRecommendations).mockResolvedValue({ source: 'popularity', results: [] })
 })
 
 function guest() {
@@ -251,4 +255,140 @@ it('tài khoản quản trị: hiện thông báo, không gọi API giỏ', asyn
   expect(await screen.findByText('Tài khoản quản trị không dùng chức năng mua hàng.')).toBeInTheDocument()
   expect(getCart).not.toHaveBeenCalled()
   expect(getBooksByIds).not.toHaveBeenCalled()
+  expect(getCartRecommendations).not.toHaveBeenCalled()
+  expect(screen.queryByRole('region', { name: 'Có thể bạn cần thêm' })).not.toBeInTheDocument()
+})
+
+describe('gợi ý ở giỏ hàng', () => {
+  const SUGGESTED = makeBook({ id: 30, slug: 'nha-gia-kim', title: 'Nhà Giả Kim', price: 79000, stock: 4 })
+  const SECOND = makeBook({ id: 7, slug: 'tuoi-tre', title: 'Tuổi Trẻ Đáng Giá Bao Nhiêu', stock: 4 })
+
+  function suggestions() {
+    return screen.findByRole('region', { name: 'Có thể bạn cần thêm' })
+  }
+
+  it('khách vãng lai gửi id các sách trong giỏ', async () => {
+    guest()
+    addGuestCartItem(7, 1, 4)
+    addGuestCartItem(5, 1, 3)
+    vi.mocked(getBooksByIds).mockResolvedValue([makeBook(), SECOND])
+    vi.mocked(getCartRecommendations).mockResolvedValue({ source: 'cb', results: [SUGGESTED] })
+    await openCart()
+
+    const section = await suggestions()
+    expect((await within(section).findByRole('link', { name: /Nhà Giả Kim/ }))).toBeInTheDocument()
+    expect(await within(section).findByText('Dựa trên nội dung những sách bạn quan tâm')).toBeInTheDocument()
+    expect(getCartRecommendations).toHaveBeenCalledTimes(1)
+    expect(getCartRecommendations).toHaveBeenCalledWith([5, 7])
+  })
+
+  it('khách hàng không gửi book_ids (server đọc giỏ của tài khoản)', async () => {
+    loggedInAs()
+    vi.mocked(getCart).mockResolvedValue({ items: [makeCartLine()], subtotal: 86000 })
+    vi.mocked(getCartRecommendations).mockResolvedValue({ source: 'hybrid', results: [SUGGESTED] })
+    await openCart()
+
+    const section = await suggestions()
+    expect(await within(section).findByText('Dựa trên những sách bạn đã xem, mua và đánh giá')).toBeInTheDocument()
+    expect(getCartRecommendations).toHaveBeenCalledWith(undefined)
+  })
+
+  it('giỏ rỗng vẫn có khối gợi ý (sách phổ biến)', async () => {
+    guest()
+    vi.mocked(getBooksByIds).mockResolvedValue([])
+    vi.mocked(getCartRecommendations).mockResolvedValue({ source: 'popularity', results: [SUGGESTED] })
+    await openCart()
+
+    expect(await screen.findByRole('heading', { name: 'Giỏ hàng trống' })).toBeInTheDocument()
+    const section = await suggestions()
+    expect(await within(section).findByText('Sách bán chạy và được đánh giá cao')).toBeInTheDocument()
+    expect(getCartRecommendations).toHaveBeenCalledWith(undefined)
+  })
+
+  it('khách vãng lai bấm "Thêm vào giỏ": sách vào giỏ, giỏ và gợi ý được tải lại', async () => {
+    const user = userEvent.setup()
+    guest()
+    addGuestCartItem(5, 1, 3)
+    vi.mocked(getBooksByIds).mockImplementation(async (ids) =>
+      [makeBook(), SUGGESTED].filter((book) => ids.includes(book.id)),
+    )
+    vi.mocked(getCartRecommendations).mockImplementation(async (ids) => ({
+      source: 'cb',
+      results: ids?.includes(30) ? [SECOND] : [SUGGESTED],
+    }))
+    await openCart()
+
+    const section = await suggestions()
+    await user.click(await within(section).findByRole('button', { name: 'Thêm vào giỏ: Nhà Giả Kim' }))
+
+    expect(await screen.findByText('Đã thêm vào giỏ hàng')).toBeInTheDocument()
+    expect(getGuestCart()).toEqual([
+      { book_id: 30, quantity: 1 },
+      { book_id: 5, quantity: 1 },
+    ])
+    expect(await screen.findByRole('button', { name: 'Xóa Nhà Giả Kim khỏi giỏ' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Giỏ hàng (2 sách)' })).toBeInTheDocument()
+    expect(getCartRecommendations).toHaveBeenLastCalledWith([5, 30])
+    expect(await within(section).findByRole('link', { name: /Tuổi Trẻ Đáng Giá Bao Nhiêu/ })).toBeInTheDocument()
+  })
+
+  it('khách hàng bấm "Thêm vào giỏ": gọi API thêm 1 cuốn, tải lại giỏ và gợi ý', async () => {
+    const user = userEvent.setup()
+    loggedInAs()
+    const added = { items: [makeCartLine(), makeCartLine({ ...SUGGESTED })], subtotal: 165000 }
+    vi.mocked(getCart).mockResolvedValue({ items: [makeCartLine()], subtotal: 86000 })
+    vi.mocked(addCartItem).mockImplementation(async () => {
+      vi.mocked(getCart).mockResolvedValue(added)
+      return added
+    })
+    vi.mocked(getCartRecommendations).mockResolvedValue({ source: 'hybrid', results: [SUGGESTED] })
+    await openCart()
+    const section = await suggestions()
+    const cartCalls = vi.mocked(getCart).mock.calls.length
+    const suggestionCalls = vi.mocked(getCartRecommendations).mock.calls.length
+
+    await user.click(await within(section).findByRole('button', { name: 'Thêm vào giỏ: Nhà Giả Kim' }))
+
+    expect(addCartItem).toHaveBeenCalledWith(30, 1)
+    expect(await screen.findByRole('button', { name: 'Xóa Nhà Giả Kim khỏi giỏ' })).toBeInTheDocument()
+    expect(vi.mocked(getCart).mock.calls.length).toBeGreaterThan(cartCalls)
+    await waitFor(() =>
+      expect(vi.mocked(getCartRecommendations).mock.calls.length).toBeGreaterThan(suggestionCalls),
+    )
+  })
+
+  it('thêm không thành công thì báo lỗi, giỏ không đổi', async () => {
+    const user = userEvent.setup()
+    loggedInAs()
+    vi.mocked(getCart).mockResolvedValue({ items: [makeCartLine()], subtotal: 86000 })
+    vi.mocked(addCartItem).mockRejectedValue(
+      apiError(400, 'OUT_OF_STOCK', 'Không đủ tồn kho', { book_id: 30, available: 0, in_cart: 0 }),
+    )
+    vi.mocked(getCartRecommendations).mockResolvedValue({ source: 'hybrid', results: [SUGGESTED] })
+    await openCart()
+    const section = await suggestions()
+
+    await user.click(await within(section).findByRole('button', { name: 'Thêm vào giỏ: Nhà Giả Kim' }))
+
+    expect(await screen.findByText('Sách đã hết hàng.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Xóa Nhà Giả Kim khỏi giỏ' })).not.toBeInTheDocument()
+    expect(within(section).getByRole('button', { name: 'Thêm vào giỏ: Nhà Giả Kim' })).toBeEnabled()
+  })
+
+  it('khối gợi ý lỗi thì giỏ hàng vẫn dùng được', async () => {
+    const user = userEvent.setup()
+    guest()
+    addGuestCartItem(5, 1, 3)
+    vi.mocked(getBooksByIds).mockResolvedValue([makeBook()])
+    vi.mocked(getCartRecommendations).mockRejectedValue(apiError(500, 'INTERNAL_ERROR', 'Lỗi máy chủ'))
+    const { router } = await openCart()
+
+    const section = await suggestions()
+    expect(await within(section).findByRole('button', { name: 'Thử lại' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Tăng số lượng Đắc Nhân Tâm' }))
+    expect(getGuestCart()).toEqual([{ book_id: 5, quantity: 2 }])
+    await user.click(screen.getByRole('button', { name: 'Đặt hàng' }))
+    expect(router.state.location.pathname).toBe('/login')
+  })
 })
