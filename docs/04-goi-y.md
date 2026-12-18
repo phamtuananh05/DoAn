@@ -297,6 +297,7 @@ Script `python manage.py generate_simulated_data [--users 300] [--seed 42]`:
 - Tạo **300 khách hàng giả** (`users.is_simulated = TRUE`), email dạng `sim001@sim.local` … `sim300@sim.local`, mật khẩu chung lấy từ biến môi trường `SIMULATED_USER_PASSWORD`. Mỗi người thích ngẫu nhiên 1–3 thể loại (ghi vào `user_preferred_categories`).
 - Mỗi người có **10–60 lượt tương tác**, tức 10–60 **sách khác nhau** đã xem (không vượt quá số sách đang bán). Cách chọn sách xem mục "Giả định mô phỏng" bên dưới.
 - Tạo hành vi theo phễu: xem → yêu thích hoặc thêm giỏ (mỗi loại 50%) → mua → đánh giá. Tỷ lệ đi tiếp mỗi bước theo **3 mức** của sách, giống số sao (bảng "Giả định mô phỏng"): sách thuộc tập nhóm 70% → 70% → 80%; sách thuộc thể loại yêu thích (ngoài tập nhóm) 40% → 50% → 60%; sách khác 25% → 40% → 50%.
+  - Đây là tỷ lệ **dự kiến**. Cặp bắt đầu gần hiện tại chưa kịp đi hết phễu (xem mục thời gian bên dưới), nên tỷ lệ thực tế trên toàn bộ dữ liệu thấp hơn.
   - Xem: 70% xem 1 lần, 15% xem 2 lần, 15% xem 3–4 lần; các lần xem cùng sách cách nhau ít nhất `VIEW_DEDUP_MINUTES` (đúng quy tắc chống đếm trùng ở mục 2.1).
   - Chỉ dùng sách đang bán (`is_active`); thêm giỏ và mua chỉ với sách còn hàng (`stock ≥ 1`).
 - **Dữ liệu nhất quán với nghiệp vụ:**
@@ -306,7 +307,13 @@ Script `python manage.py generate_simulated_data [--users 300] [--seed 42]`:
   - "Yêu thích", "thêm giỏ" tạo dòng `wishlists`/`cart_items` tương ứng.
   - Mọi dòng `user_interactions` có `is_simulated = TRUE`.
   - Đơn mô phỏng **không trừ tồn kho**.
-- `created_at` của tương tác, đơn, đánh giá và `completed_at` của đơn được **rải ngẫu nhiên trong 90 ngày gần nhất**, đúng thứ tự phễu (xem trước, mua sau, đánh giá sau khi hoàn thành); `date_joined` của người dùng giả từ 90 đến 20 ngày trước, trước lần xem đầu tiên.
+- **Thời gian** (mọi mốc trong 90 ngày gần nhất, trước hiện tại):
+  - `date_joined` của người dùng giả từ 90 đến 20 ngày trước.
+  - Lượt xem đầu của mỗi cặp rải **đều** trong `[date_joined, hiện tại]`, **không phụ thuộc** cặp đi tới bước nào của phễu. Các bước sau theo độ trễ của phễu (xem lặp, yêu thích/giỏ, đặt, hoàn thành, đánh giá), đúng thứ tự (xem trước, mua sau, đánh giá sau khi hoàn thành).
+  - Bước nào rơi vào tương lai thì cặp **dừng ở bước trước**, như dữ liệu thật: hành vi gần đây chưa đi hết phễu. Lượt xem lặp sau hiện tại bị bỏ (lượt đầu luôn giữ).
+  - Đơn chỉ được tạo khi lúc đặt và lúc hoàn thành đều trước hiện tại; nếu không, bỏ cả đơn và mọi cuốn trong đơn dừng ở bước giỏ (có dòng `cart` và `cart_items`). Đánh giá chỉ tạo khi trước hiện tại.
+  - Mọi giá trị ngẫu nhiên của một cặp được rút trước rồi mới cắt theo hiện tại, nên tập sách, mức của từng cặp và thể loại quan tâm chỉ phụ thuộc seed, không phụ thuộc lúc chạy.
+  - **Lý do (B21b):** bản cũ chọn lượt xem đầu sớm hơn với cặp đi sâu trong phễu (để mọi bước kịp trước hiện tại), nên cặp có mua, đánh giá (nhiều nhất ở sách nhóm) dồn về trước. Khi đánh giá chia theo thời gian (mục 11.1), tập kiểm tra gần như không có cặp mới nào có mua hay đánh giá, và sách nhóm bị thiếu trong tập kiểm tra. Số liệu trước và sau ở `docs/nhat-ky/B21b.md`.
 - Sau khi tạo, **tính lại** `sold_count`, `avg_rating`, `rating_count` của mọi sách từ dữ liệu trong DB (`catalog/services.py::recalculate_all_book_stats`).
 - **Tái lập:** mọi lựa chọn ngẫu nhiên dùng một bộ sinh số theo `--seed` (mặc định 42), sách và thể loại đọc theo id; cùng bộ sách và cùng seed tạo lại đúng bộ dữ liệu (thời gian tính tương đối so với lúc chạy). Toàn bộ chạy trong một transaction, ghi bằng `bulk_create`; không dùng thư viện test (factory_boy) để chạy được ở môi trường chạy thật.
 - Đã có dữ liệu mô phỏng thì lệnh từ chối chạy (phải `clear_simulated_data` trước). Sau khi tạo, lệnh in thống kê: số người dùng, số tương tác theo loại, số đơn, số đánh giá, mật độ ma trận người dùng × sách, phân bố lượt tương tác theo sách, số người mỗi nhóm sở thích.

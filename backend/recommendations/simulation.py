@@ -8,6 +8,8 @@
 Chỉ dùng thư viện chuẩn và Django ORM (không dùng factory_boy) để chạy được ở môi trường
 chạy thật (`setup_demo`, B23). Mọi lựa chọn ngẫu nhiên đi qua một `random.Random(seed)`, sách
 và thể loại đọc theo id tăng dần: cùng bộ sách + cùng seed (+ cùng `now`) cho ra cùng dữ liệu.
+Số lần gọi bộ sinh số không phụ thuộc `now`: tập sách, mức của từng cặp và thể loại quan tâm chỉ
+phụ thuộc seed (`backend/scripts/bias_check.py` tái lập được bằng `_plan_user`).
 """
 
 import math
@@ -89,7 +91,9 @@ FUNNEL_RATES = {
     RATING_OTHER: FunnelRates(engage=0.25, purchase=0.4, review=0.5),
 }
 
-# Thời gian: mọi mốc nằm trong HISTORY_DAYS ngày gần nhất
+# Thời gian: mọi mốc nằm trong HISTORY_DAYS ngày gần nhất. Lượt xem đầu rải đều trong
+# [date_joined, now − SAFETY_MARGIN], không phụ thuộc cặp đi tới bước nào của phễu; bước nào rơi
+# vào tương lai thì cặp dừng ở bước trước (B21b, 04-goi-y.md mục 10)
 HISTORY_DAYS = 90
 JOIN_LATEST_DAYS = 20  # date_joined trong khoảng [90, 20] ngày trước
 VIEW_GAP_MAX = timedelta(days=3)  # khoảng giữa hai lần xem (tối thiểu VIEW_DEDUP_MINUTES)
@@ -151,6 +155,8 @@ class SimulationResult:
     group_books: list[set[int]]
     # Trọng số phổ biến của từng sách đang bán
     book_weights: dict[int, float]
+    # (user_id, book_id) có kế hoạch mua nhưng đơn rơi vào tương lai: dừng ở bước giỏ
+    stopped_at_cart_pairs: set[tuple[int, int]] = field(default_factory=set)
     counts: dict[str, int] = field(default_factory=dict)
 
 
@@ -165,7 +171,11 @@ class _BookInfo:
 
 @dataclass
 class _Pair:
-    """Hành trình của một cặp (người dùng, sách) qua phễu."""
+    """Hành trình của một cặp (người dùng, sách) qua phễu.
+
+    `views`, `wishlist_at`, `cart_at` đã cắt theo mốc `horizon`. `planned_order_at` và phần
+    đánh giá là kế hoạch (trước khi cắt): đơn và đánh giá chỉ tạo khi trước `horizon`.
+    """
 
     book: _BookInfo
     rating_range: tuple[int, int]
@@ -173,16 +183,30 @@ class _Pair:
     wishlist_at: datetime | None = None
     cart_at: datetime | None = None
     planned_order_at: datetime | None = None
-    reviewed: bool = False
+    rating: int | None = None  # None: không có kế hoạch đánh giá
+    review_delay: timedelta | None = None
+    comment: str = ""
+
+
+@dataclass
+class _PlannedOrder:
+    """Đơn 1–3 cuốn theo kế hoạch; `kept` sai khi đặt hoặc hoàn thành rơi vào tương lai."""
+
+    pairs: list[_Pair]
+    created_at: datetime
+    completed_at: datetime
+    kept: bool
+
+
+@dataclass
+class _UserPlan:
+    group: int
+    preferred_categories: list[int]
+    pairs: list[_Pair]
+    orders: list[_PlannedOrder]
 
 
 # ===== Chọn ngẫu nhiên =====
-
-
-def _uniform_time(rng: random.Random, start: datetime, end: datetime) -> datetime:
-    if end <= start:
-        return start
-    return start + timedelta(seconds=rng.uniform(0, (end - start).total_seconds()))
 
 
 def _delay(rng: random.Random, bounds: tuple[timedelta, timedelta]) -> timedelta:
@@ -264,24 +288,6 @@ def _view_count(rng: random.Random) -> int:
     return VIEW_COUNT_DISTRIBUTION[-1][0]
 
 
-# Thời gian dài nhất của phần phễu sau lần xem đầu, theo bước cuối cùng của cặp. Lần xem đầu
-# được chọn sớm hơn now − khoảng này, nên mọi mốc đều trước hiện tại.
-_VIEW_SPAN_MAX = VIEW_GAP_MAX * (max(c for c, _ in VIEW_COUNT_DISTRIBUTION) - 1)
-_PURCHASE_SPAN_MAX = (
-    ENGAGE_DELAY[1] + WISHLIST_TO_CART_DELAY[1] + ORDER_DELAY[1] + COMPLETE_DELAY[1]
-)
-_REVIEW_SPAN_MAX = max(_VIEW_SPAN_MAX, _PURCHASE_SPAN_MAX + REVIEW_DELAY[1])
-_STAGE_SPAN = {
-    "view": _VIEW_SPAN_MAX,
-    "engaged": max(_VIEW_SPAN_MAX, ENGAGE_DELAY[1]),
-    # Sách chỉ mua cũng dành chỗ cho bước đánh giá: một đơn gom nhiều sách lấy thời điểm đặt
-    # của sách muộn nhất, đánh giá của sách khác trong cùng đơn vẫn phải trước hiện tại
-    "purchased": _REVIEW_SPAN_MAX,
-    "reviewed": _REVIEW_SPAN_MAX,
-}
-assert _STAGE_SPAN["reviewed"] + SAFETY_MARGIN < timedelta(days=JOIN_LATEST_DAYS)
-
-
 # ===== Tạo dữ liệu =====
 
 
@@ -344,39 +350,112 @@ def _choose_books(
 
 
 def _plan_pair(
-    rng: random.Random, book: _BookInfo, rating_range, joined: datetime, now: datetime
+    rng: random.Random, book: _BookInfo, rating_range, joined: datetime, horizon: datetime
 ) -> _Pair:
-    """Quyết định cặp đi tới bước nào của phễu (tỷ lệ theo mức của sách), rồi đặt thời gian."""
+    """Lập hành trình của một cặp rồi cắt theo `horizon` (04-goi-y.md mục 10).
+
+    Rút trước mọi giá trị ngẫu nhiên (cờ phễu, vị trí lượt xem đầu, khoảng cách các lượt xem,
+    độ trễ, số sao, bình luận) rồi mới đặt thời gian, nên số lần gọi `rng` không phụ thuộc
+    `now`. Lượt xem đầu rải đều trong [joined, horizon], không phụ thuộc độ sâu phễu.
+    """
     rates = FUNNEL_RATES[rating_range]
     engaged = rng.random() < rates.engage
     wishlist = engaged and (not book.in_stock or rng.random() < WISHLIST_SHARE)
     purchased = engaged and book.in_stock and rng.random() < rates.purchase
     reviewed = purchased and rng.random() < rates.review
-    stage = (
-        "reviewed" if reviewed else "purchased" if purchased else "engaged" if engaged else "view"
-    )
 
-    latest_start = now - _STAGE_SPAN[stage] - SAFETY_MARGIN
-    first_view = _uniform_time(rng, joined, latest_start)
-    views = [first_view]
+    position = rng.random()
     min_gap = timedelta(minutes=settings.RECOMMENDER["VIEW_DEDUP_MINUTES"])
-    for _ in range(_view_count(rng) - 1):
-        views.append(views[-1] + _delay(rng, (min_gap, VIEW_GAP_MAX)))
+    gaps = [_delay(rng, (min_gap, VIEW_GAP_MAX)) for _ in range(_view_count(rng) - 1)]
+    engage_delay = _delay(rng, ENGAGE_DELAY) if engaged else None
+    # Luồng thật: sách trong danh sách yêu thích phải thêm vào giỏ rồi mới đặt hàng
+    cart_delay = _delay(rng, WISHLIST_TO_CART_DELAY) if wishlist and purchased else None
+    order_delay = _delay(rng, ORDER_DELAY) if purchased else None
+    pair = _Pair(book=book, rating_range=rating_range, views=[])
+    if reviewed:
+        pair.rating = rng.randint(*rating_range)
+        pair.review_delay = _delay(rng, REVIEW_DELAY)
+        if rng.random() >= REVIEW_EMPTY_COMMENT_RATE:
+            pair.comment = rng.choice(REVIEW_COMMENTS[pair.rating])
 
-    pair = _Pair(book=book, rating_range=rating_range, views=views, reviewed=reviewed)
+    first_view = joined + (horizon - joined) * position
+    pair.views = [first_view]
+    for gap in gaps:
+        viewed_at = pair.views[-1] + gap
+        if viewed_at >= horizon:
+            break  # các lượt xem lặp sau đó còn muộn hơn
+        pair.views.append(viewed_at)
     if not engaged:
         return pair
-    engaged_at = first_view + _delay(rng, ENGAGE_DELAY)
+
+    engaged_at = first_view + engage_delay
+    cart_at = None if wishlist else engaged_at
+    if wishlist and cart_delay is not None:
+        cart_at = engaged_at + cart_delay
+    if purchased:
+        # Kế hoạch (trước khi cắt): mọi cặp có kế hoạch mua đều được gom đơn
+        pair.planned_order_at = cart_at + order_delay
+    if engaged_at >= horizon:
+        return pair  # dừng ở bước xem
     if wishlist:
         pair.wishlist_at = engaged_at
-        if purchased:
-            # Luồng thật: phải thêm vào giỏ rồi mới đặt hàng
-            pair.cart_at = engaged_at + _delay(rng, WISHLIST_TO_CART_DELAY)
-    else:
-        pair.cart_at = engaged_at
-    if purchased:
-        pair.planned_order_at = pair.cart_at + _delay(rng, ORDER_DELAY)
+    if cart_at is not None and cart_at < horizon:
+        pair.cart_at = cart_at
     return pair
+
+
+def _plan_orders(rng: random.Random, pairs: list[_Pair], horizon: datetime) -> list[_PlannedOrder]:
+    """Gom mọi cặp có kế hoạch mua thành đơn 1–3 cuốn theo thời gian.
+
+    Rút kích thước đơn và độ trễ hoàn thành trước, rồi mới quyết định giữ hay bỏ: đơn chỉ giữ
+    khi lúc đặt (cuốn muộn nhất) và lúc hoàn thành đều trước `horizon`. Bỏ cả đơn (mọi cuốn dừng
+    ở bước giỏ) để giữ quy tắc đơn 1–3 cuốn và "sách đã mua không còn trong giỏ".
+    """
+    bought = sorted(
+        (p for p in pairs if p.planned_order_at), key=lambda p: (p.planned_order_at, p.book.id)
+    )
+    orders = []
+    while bought:
+        size = rng.randint(*ORDER_SIZE_RANGE)
+        chunk, bought = bought[:size], bought[size:]
+        created_at = max(p.planned_order_at for p in chunk)
+        completed_at = created_at + _delay(rng, COMPLETE_DELAY)
+        # Lúc đặt sau mọi bước giỏ của đơn nên giữ đơn thì mọi cuốn đều đã vào giỏ
+        kept = completed_at < horizon
+        orders.append(_PlannedOrder(chunk, created_at, completed_at, kept))
+    return orders
+
+
+def _plan_user(
+    rng: random.Random,
+    joined: datetime,
+    horizon: datetime,
+    *,
+    book_by_id: dict[int, _BookInfo],
+    books_by_category: dict[int, list[int]],
+    group_books: list[set[int]],
+    weights: dict[int, float],
+) -> _UserPlan:
+    """Lập toàn bộ hành vi của một người (không đụng DB): nhóm, thể loại quan tâm, cặp, đơn."""
+    all_ids = list(book_by_id)
+    category_ids = sorted(books_by_category)
+    group = rng.randrange(TASTE_GROUP_COUNT)
+    preferred_count = min(rng.randint(*PREFERRED_CATEGORIES_RANGE), len(category_ids))
+    preferred_categories = sorted(rng.sample(category_ids, preferred_count))
+    preferred_pool = {b for c in preferred_categories for b in books_by_category[c]}
+    group_pool = sorted(group_books[group])
+
+    pairs: list[_Pair] = []
+    for book_id in _choose_books(rng, all_ids, preferred_pool, group_pool, weights):
+        if book_id in group_books[group]:
+            rating_range = RATING_GROUP
+        elif book_id in preferred_pool:
+            rating_range = RATING_PREFERRED
+        else:
+            rating_range = RATING_OTHER
+        pairs.append(_plan_pair(rng, book_by_id[book_id], rating_range, joined, horizon))
+    orders = _plan_orders(rng, pairs, horizon)
+    return _UserPlan(group, preferred_categories, pairs, orders)
 
 
 def _reserve_order_ids(count: int) -> list[int]:
@@ -442,10 +521,9 @@ def generate_simulated_data(
 
     rng = random.Random(seed)
     now = now or timezone.now()
+    horizon = now - SAFETY_MARGIN
     book_by_id = {book.id: book for book in books}
-    all_ids = [book.id for book in books]
-    category_ids = sorted(books_by_category)
-    weights = _popularity_weights(rng, all_ids)
+    weights = _popularity_weights(rng, list(book_by_id))
     group_books = _build_taste_groups(rng, books)
 
     # Băm mật khẩu một lần, dùng chung cho mọi người dùng giả (PBKDF2 chậm có chủ đích)
@@ -460,6 +538,7 @@ def generate_simulated_data(
     orders: list[Order] = []
     order_books: list[tuple[Order, list[_Pair]]] = []
     user_groups: dict[int, int] = {}
+    stopped_at_cart: set[tuple[int, int]] = set()
 
     def interaction(user, book_id, kind, at, value=None):
         interactions.append(
@@ -474,28 +553,23 @@ def generate_simulated_data(
         )
 
     for user in users:
-        group = rng.randrange(TASTE_GROUP_COUNT)
-        user_groups[user.id] = group
-        preferred_count = min(rng.randint(*PREFERRED_CATEGORIES_RANGE), len(category_ids))
-        preferred_categories = sorted(rng.sample(category_ids, preferred_count))
+        plan = _plan_user(
+            rng,
+            user.date_joined,
+            horizon,
+            book_by_id=book_by_id,
+            books_by_category=books_by_category,
+            group_books=group_books,
+            weights=weights,
+        )
+        user_groups[user.id] = plan.group
         preferences += [
             UserPreferredCategory(user=user, category_id=c, created_at=user.date_joined)
-            for c in preferred_categories
+            for c in plan.preferred_categories
         ]
-        preferred_pool = {b for c in preferred_categories for b in books_by_category[c]}
-        group_pool = sorted(group_books[group])
+        ordered = {id(p) for o in plan.orders if o.kept for p in o.pairs}
 
-        pairs: list[_Pair] = []
-        for book_id in _choose_books(rng, all_ids, preferred_pool, group_pool, weights):
-            if book_id in group_books[group]:
-                rating_range = RATING_GROUP
-            elif book_id in preferred_pool:
-                rating_range = RATING_PREFERRED
-            else:
-                rating_range = RATING_OTHER
-            pairs.append(_plan_pair(rng, book_by_id[book_id], rating_range, user.date_joined, now))
-
-        for pair in pairs:
+        for pair in plan.pairs:
             book_id = pair.book.id
             for viewed_at in pair.views:
                 interaction(user, book_id, UserInteraction.Type.VIEW, viewed_at)
@@ -504,21 +578,18 @@ def generate_simulated_data(
                 wishlists.append(Wishlist(user=user, book_id=book_id, created_at=pair.wishlist_at))
             if pair.cart_at:
                 interaction(user, book_id, UserInteraction.Type.CART, pair.cart_at)
-                if pair.planned_order_at is None:
+                if id(pair) not in ordered:
                     # Sách đã mua thì không còn trong giỏ (đặt hàng xóa giỏ)
                     cart_items.append(
                         CartItem(user=user, book_id=book_id, quantity=1, added_at=pair.cart_at)
                     )
+                    if pair.planned_order_at:
+                        stopped_at_cart.add((user.id, book_id))
 
-        # Gom sách đã mua thành đơn 1–3 cuốn theo thứ tự thời gian
-        bought = sorted(
-            (p for p in pairs if p.planned_order_at), key=lambda p: (p.planned_order_at, p.book.id)
-        )
-        while bought:
-            size = rng.randint(*ORDER_SIZE_RANGE)
-            chunk, bought = bought[:size], bought[size:]
-            created_at = max(p.planned_order_at for p in chunk)
-            subtotal = sum(p.book.price for p in chunk)
+        for planned in plan.orders:
+            if not planned.kept:
+                continue  # đơn rơi vào tương lai: mọi cuốn dừng ở bước giỏ
+            subtotal = sum(p.book.price for p in planned.pairs)
             shipping_fee = settings.SHIPPING_FEE
             order = Order(
                 user=user,
@@ -530,11 +601,11 @@ def generate_simulated_data(
                 total_amount=subtotal + shipping_fee,
                 payment_method=Order.PaymentMethod.COD,
                 status=Order.Status.COMPLETED,
-                created_at=created_at,
-                completed_at=created_at + _delay(rng, COMPLETE_DELAY),
+                created_at=planned.created_at,
+                completed_at=planned.completed_at,
             )
             orders.append(order)
-            order_books.append((order, chunk))
+            order_books.append((order, planned.pairs))
 
     # Id đơn tăng dần theo thời gian đặt; mã đơn sinh như đơn thật
     orders.sort(key=lambda o: (o.created_at, o.user_id))
@@ -544,7 +615,6 @@ def generate_simulated_data(
 
     order_items: list[OrderItem] = []
     reviews: list[Review] = []
-    # Duyệt theo thứ tự tạo đơn của từng người để rng dùng đúng thứ tự (tái lập được)
     for order, chunk in order_books:
         for pair in chunk:
             book = pair.book
@@ -558,25 +628,22 @@ def generate_simulated_data(
                 )
             )
             interaction(order.user, book.id, UserInteraction.Type.PURCHASE, order.created_at)
-            if pair.reviewed:
-                rating = rng.randint(*pair.rating_range)
-                reviewed_at = order.completed_at + _delay(rng, REVIEW_DELAY)
-                comment = (
-                    ""
-                    if rng.random() < REVIEW_EMPTY_COMMENT_RATE
-                    else rng.choice(REVIEW_COMMENTS[rating])
+            if pair.rating is None:
+                continue
+            reviewed_at = order.completed_at + pair.review_delay
+            if reviewed_at >= horizon:
+                continue  # chưa tới lúc đánh giá
+            reviews.append(
+                Review(
+                    user=order.user,
+                    book_id=book.id,
+                    rating=pair.rating,
+                    comment=pair.comment,
+                    is_visible=True,
+                    created_at=reviewed_at,
                 )
-                reviews.append(
-                    Review(
-                        user=order.user,
-                        book_id=book.id,
-                        rating=rating,
-                        comment=comment,
-                        is_visible=True,
-                        created_at=reviewed_at,
-                    )
-                )
-                interaction(order.user, book.id, UserInteraction.Type.RATING, reviewed_at, rating)
+            )
+            interaction(order.user, book.id, UserInteraction.Type.RATING, reviewed_at, pair.rating)
 
     UserPreferredCategory.objects.bulk_create(preferences, batch_size=1000)
     Wishlist.objects.bulk_create(wishlists, batch_size=1000)
@@ -597,6 +664,7 @@ def generate_simulated_data(
         user_groups=user_groups,
         group_books=group_books,
         book_weights=weights,
+        stopped_at_cart_pairs=stopped_at_cart,
         counts={
             "users": len(users),
             "user_preferred_categories": len(preferences),

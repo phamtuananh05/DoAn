@@ -31,14 +31,20 @@ from orders.models import Order, OrderItem
 from orders.services import format_order_code
 from recommendations.services import user_home_cache_key
 from recommendations.simulation import (
+    COMPLETE_DELAY,
+    ENGAGE_DELAY,
     FUNNEL_RATES,
     HISTORY_DAYS,
+    ORDER_DELAY,
     RATING_GROUP,
     RATING_OTHER,
     RATING_PREFERRED,
+    REVIEW_DELAY,
+    SAFETY_MARGIN,
     TASTE_GROUP_BOOKS_RANGE,
     TASTE_GROUP_COUNT,
     TASTE_GROUP_MAX_PER_BOOK,
+    WISHLIST_TO_CART_DELAY,
     SimulationError,
     clear_simulated_data,
     generate_simulated_data,
@@ -483,9 +489,18 @@ def test_rating_tiers(big_catalog):
     assert used == {RATING_GROUP, RATING_PREFERRED, RATING_OTHER}
 
 
-def test_funnel_rates_follow_tiers(big_catalog):
-    """Sách thuộc nhóm đi sâu nhất trong phễu, rồi thể loại yêu thích, rồi sách khác (B16)."""
-    result = generate_simulated_data(password=PASSWORD, user_count=80, seed=42)
+# Độ dài tối đa của phễu sau lượt xem đầu (xem → giỏ → đặt → hoàn thành → đánh giá)
+FUNNEL_SPAN_MAX = (
+    ENGAGE_DELAY[1]
+    + WISHLIST_TO_CART_DELAY[1]
+    + ORDER_DELAY[1]
+    + COMPLETE_DELAY[1]
+    + REVIEW_DELAY[1]
+)
+
+
+def tier_lookup(result):
+    """Hàm (user_id, book_id) → mức của cặp, theo nhóm (không lưu DB) và thể loại quan tâm."""
     preferred = defaultdict(set)
     for user_id, category_id in UserPreferredCategory.objects.filter(
         user__is_simulated=True
@@ -502,26 +517,154 @@ def test_funnel_rates_follow_tiers(big_catalog):
             return RATING_PREFERRED
         return RATING_OTHER
 
+    return tier_of
+
+
+def first_views() -> dict[tuple[int, int], object]:
+    first = {}
+    for user_id, book_id, at in UserInteraction.objects.filter(
+        user__is_simulated=True, type=T.VIEW
+    ).values_list("user_id", "book_id", "created_at"):
+        key = (user_id, book_id)
+        first[key] = min(first.get(key, at), at)
+    return first
+
+
+def test_funnel_rates_follow_tiers(big_catalog):
+    """Sách thuộc nhóm đi sâu nhất trong phễu, rồi thể loại yêu thích, rồi sách khác (B16).
+
+    Cặp gần hiện tại bị cắt phễu (B21b) nên chỉ so tỷ lệ với FUNNEL_RATES trên các cặp có lượt
+    xem đầu đủ sớm để đi hết phễu; thứ tự giữa các mức kiểm tra trên mọi cặp.
+    """
+    now = timezone.now()
+    result = generate_simulated_data(password=PASSWORD, user_count=80, seed=42, now=now)
+    tier_of = tier_lookup(result)
+    first = first_views()
+    early_before = now - SAFETY_MARGIN - FUNNEL_SPAN_MAX
+
     counts = {tier: Counter() for tier in FUNNEL_RATES}
+    early = {tier: Counter() for tier in FUNNEL_RATES}
     for kind in (T.VIEW, T.CART, T.PURCHASE, T.RATING):
         for user_id, book_id in set(
             UserInteraction.objects.filter(user__is_simulated=True, type=kind).values_list(
                 "user_id", "book_id"
             )
         ):
-            counts[tier_of(user_id, book_id)][kind] += 1
+            tier = tier_of(user_id, book_id)
+            counts[tier][kind] += 1
+            if first[(user_id, book_id)] < early_before:
+                early[tier][kind] += 1
 
     # Tỷ lệ thực tế mỗi bước (big_catalog không có sách hết hàng nên mua luôn qua giỏ)
-    rates = {
-        tier: (c[T.PURCHASE] / c[T.VIEW], c[T.RATING] / c[T.PURCHASE]) for tier, c in counts.items()
-    }
+    def step_rates(by_tier):
+        return {
+            tier: (c[T.PURCHASE] / c[T.VIEW], c[T.RATING] / c[T.PURCHASE])
+            for tier, c in by_tier.items()
+        }
+
+    rates = step_rates(counts)
     group, pref, other = rates[RATING_GROUP], rates[RATING_PREFERRED], rates[RATING_OTHER]
     assert group[0] > pref[0] > other[0]
     assert group[1] > pref[1] > other[1]
-    for tier, (purchase_rate, review_rate) in rates.items():
+    for tier, (purchase_rate, review_rate) in step_rates(early).items():
         expected = FUNNEL_RATES[tier]
         assert purchase_rate == pytest.approx(expected.engage * expected.purchase, abs=0.06)
         assert review_rate == pytest.approx(expected.review, abs=0.08)
+
+
+# ===== Thời gian không phụ thuộc độ sâu phễu (B21b) =====
+
+
+def test_first_view_time_does_not_depend_on_tier(big_catalog):
+    """Tỷ lệ cặp có lượt xem đầu trong 25% cuối khoảng của từng người gần bằng nhau giữa 3 mức.
+
+    Bản cũ chọn lượt xem đầu sớm hơn với cặp đi sâu trong phễu nên sách nhóm dồn về trước.
+    """
+    now = timezone.now()
+    result = generate_simulated_data(password=PASSWORD, user_count=80, seed=42, now=now)
+    tier_of = tier_lookup(result)
+    horizon = now - SAFETY_MARGIN
+    joined = dict(sim_users().values_list("id", "date_joined"))
+
+    late = {tier: [0, 0] for tier in FUNNEL_RATES}
+    for (user_id, book_id), at in first_views().items():
+        start = joined[user_id]
+        position = (at - start) / (horizon - start)
+        assert 0 <= position < 1
+        counter = late[tier_of(user_id, book_id)]
+        counter[0] += 1
+        counter[1] += position >= 0.75
+    shares = [n_late / n for n, n_late in late.values()]
+    assert all(share == pytest.approx(0.25, abs=0.05) for share in shares)
+    assert max(shares) - min(shares) < 0.05
+
+
+def test_funnel_is_cut_at_horizon(big_catalog):
+    now = timezone.now()
+    result = generate_simulated_data(password=PASSWORD, user_count=80, seed=42, now=now)
+    horizon = now - SAFETY_MARGIN
+
+    # Có cặp mới bắt đầu ở 3 ngày cuối
+    first = first_views()
+    assert any(at >= now - timedelta(days=3) for at in first.values())
+
+    # Không dòng nào sau mốc horizon
+    sim = {"user__is_simulated": True}
+    latest = [
+        max(UserInteraction.objects.filter(**sim).values_list("created_at", flat=True)),
+        max(Order.objects.filter(**sim).values_list("completed_at", flat=True)),
+        max(Review.objects.filter(**sim).values_list("created_at", flat=True)),
+        max(CartItem.objects.filter(**sim).values_list("added_at", flat=True)),
+        max(Wishlist.objects.filter(**sim).values_list("created_at", flat=True)),
+    ]
+    assert max(latest) < horizon
+
+    # Có kế hoạch mua nhưng đơn rơi vào tương lai: có cart và CartItem, không có purchase
+    stopped = result.stopped_at_cart_pairs
+    assert stopped
+    carts = set(CartItem.objects.filter(**sim).values_list("user_id", "book_id"))
+    assert stopped <= carts
+    assert stopped <= pairs_of(T.CART)
+    assert not stopped & pairs_of(T.PURCHASE)
+
+
+def test_purchases_exist_near_the_end(big_catalog):
+    """Có cặp đã mua với lượt xem đầu trong FUNNEL_SPAN_MAX (19 ngày) cuối.
+
+    Bản cũ chọn lượt xem đầu của cặp có mua trước now − 19 ngày − 1 giờ nên không có cặp nào.
+    """
+    now = timezone.now()
+    generate_simulated_data(password=PASSWORD, user_count=80, seed=42, now=now)
+    first = first_views()
+    recent = now - FUNNEL_SPAN_MAX
+    assert any(first[pair] >= recent for pair in pairs_of(T.PURCHASE))
+
+
+def test_same_seed_same_books_for_any_now(catalog):
+    """Số lần gọi bộ sinh số không phụ thuộc now: tập sách và thể loại quan tâm như nhau."""
+
+    def books_and_preferences():
+        email = dict(sim_users().values_list("id", "email"))
+        books = {(email[u], b) for u, b in pairs_of(T.VIEW)}
+        prefs = {
+            (email[u], c)
+            for u, c in UserPreferredCategory.objects.filter(user__is_simulated=True).values_list(
+                "user_id", "category_id"
+            )
+        }
+        return books, prefs
+
+    now = timezone.now()
+    first = generate_simulated_data(password=PASSWORD, user_count=15, seed=7, now=now)
+    data = books_and_preferences()
+    groups = [first.user_groups[u] for u in sorted(first.user_groups)]
+    clear_simulated_data()
+    second = generate_simulated_data(
+        password=PASSWORD, user_count=15, seed=7, now=now - timedelta(days=11, hours=5)
+    )
+
+    assert books_and_preferences() == data
+    assert [second.user_groups[u] for u in sorted(second.user_groups)] == groups
 
 
 def test_stats_report_matrix_books_and_groups(big_catalog):

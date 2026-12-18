@@ -259,6 +259,7 @@ Cả hai môi trường đều đảm bảo **frontend và API cùng nguồn (sa
     Lý do: B16 cho thấy SVD mặc định quá khớp (`rmse_train` 1,14, RMSE kiểm tra thử 1,52) và chưa tốt hơn mô hình chỉ có độ lệch (1,508).
   - *Tài liệu:* `04-goi-y.md` mục 11.
   - *Tiêu chí:* có bảng so sánh 4 phương pháp dùng được cho Chương 3.
+  - *Bổ sung* (kế hoạch ở `docs/ke-hoach-B21b.md`, đã xóa sau khi làm): **B21b** sửa thiên lệch thời gian của dữ liệu mô phỏng (lượt xem đầu rải đều, không phụ thuộc độ sâu phễu; bước rơi vào tương lai thì dừng), sinh lại dữ liệu và đánh giá lại; giữ `SVD_PARAMS` mặc định. Nhật ký `nhat-ky/B21b.md`.
 
 - [ ] **B22. Kiểm thử tổng thể**
   - Bổ sung test còn thiếu cho các luồng chính; viết `docs/07-kiem-thu.md` gồm các kịch bản kiểm thử và kết quả.
