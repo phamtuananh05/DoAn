@@ -15,6 +15,7 @@ from accounts.factories import UserFactory
 from accounts.models import User
 from catalog.models import Book
 from catalog.tests.test_import_books import HEADER, make_row
+from catalog.tests.test_import_covers import write_image
 
 pytestmark = pytest.mark.django_db
 
@@ -153,3 +154,38 @@ def test_invalid_demo_customer_password_fails(demo_env, books_csv, calls, monkey
     with pytest.raises(CommandError, match="khách demo"):
         run(books_csv)
     assert not User.objects.filter(email="khachthu@example.com").exists()
+
+
+def test_imports_covers_after_books(demo_env, books_csv, calls):
+    # Ảnh đặt tên theo slug, nằm ở covers/ cạnh file CSV (như data/covers)
+    write_image(books_csv.parent / "covers" / "sach-0.jpg")
+
+    out = run(books_csv)
+
+    assert "[3/7] Nhập ảnh bìa" in out
+    covered = Book.objects.exclude(cover_image="")
+    assert list(covered.values_list("slug", flat=True)) == ["sach-0"]
+    assert out.index("Nhập ảnh bìa") < out.index("Tài khoản quản trị")
+
+
+def test_rerun_keeps_existing_covers(demo_env, books_csv, calls):
+    write_image(books_csv.parent / "covers" / "sach-0.jpg")
+    run(books_csv)
+    first = Book.objects.get(slug="sach-0").cover_image.name
+
+    out = run(books_csv)
+
+    # Không dùng --force: sách đã có ảnh giữ nguyên
+    assert Book.objects.get(slug="sach-0").cover_image.name == first
+    assert "1 bỏ qua" in out
+
+
+def test_skips_covers_when_directory_empty(demo_env, books_csv, calls):
+    (books_csv.parent / "covers").mkdir()
+    (books_csv.parent / "covers" / ".gitkeep").write_text("")
+
+    out = run(books_csv)
+
+    assert "Không có ảnh trong" in out
+    assert not Book.objects.exclude(cover_image="").exists()
+    assert "Hoàn tất setup_demo" in out

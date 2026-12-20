@@ -21,7 +21,7 @@ docker compose -f docker-compose.prod.yml up -d --build
 docker compose -f docker-compose.prod.yml exec backend python manage.py setup_demo
 ```
 
-Mở `http://localhost`. `setup_demo` nhập 161 sách, tạo quản trị viên, khách hàng demo, 300 khách hàng mô phỏng và huấn luyện mô hình gợi ý; chạy lại nhiều lần không lỗi. Trước buổi bảo vệ vài ngày, chạy `setup_demo --refresh-simulated` để làm mới dữ liệu theo ngày hiện tại (xem `docs/08-trien-khai.md` mục 6).
+Mở `http://localhost`. `setup_demo` nhập 161 sách, nhập ảnh bìa nếu có trong `data/covers/` (xem mục *Ảnh bìa*), tạo quản trị viên, khách hàng demo, 300 khách hàng mô phỏng và huấn luyện mô hình gợi ý; chạy lại nhiều lần không lỗi. Trước buổi bảo vệ vài ngày, chạy `setup_demo --refresh-simulated` để làm mới dữ liệu theo ngày hiện tại (xem `docs/08-trien-khai.md` mục 6).
 
 ### Tài khoản demo
 
@@ -59,6 +59,34 @@ docker compose exec frontend npm run typecheck
 ```
 
 Hai môi trường dùng volume riêng (dự án `bookstore` và `bookstore-prod`), chạy song song được. Danh sách lệnh đầy đủ: [`CLAUDE.md`](CLAUDE.md).
+
+## Ảnh bìa
+
+Ảnh bìa có bản quyền nên **không kèm trong repo** (`data/covers/` chỉ có `.gitkeep`). Thiếu ảnh thì sách hiện bìa thay thế (khung màu kèm tên sách). Muốn có ảnh thật:
+
+1. Đặt tên ảnh gốc theo slug sách trong [`docs/nhat-ky/danh-sach-slug.md`](docs/nhat-ky/danh-sach-slug.md), ví dụ `dac-nhan-tam.jpg` (nhận `.jpg`, `.png`, `.webp`).
+2. Chuẩn bị ảnh trên máy host (cần Python và Pillow: `pip install Pillow`). Script cắt giữa về tỉ lệ 2:3, thu về rộng 600px, lưu `data/covers/<slug>.jpg`, báo file sai tên và sách chưa có ảnh:
+
+   ```bash
+   python backend/scripts/prepare_covers.py <thư mục ảnh gốc>
+   ```
+
+   Máy không có Python thì chạy bằng container (trong container `data/` chỉ đọc nên phải gắn riêng thư mục ra):
+
+   ```bash
+   docker compose run --rm --no-deps -v "<thư mục ảnh gốc>:/src:ro" -v "./data/covers:/out" -v "./docs:/docs:ro" backend python scripts/prepare_covers.py /src --out /out --slugs /docs/nhat-ky/danh-sach-slug.md
+   ```
+
+3. Nhập vào hệ thống. `setup_demo` tự chạy bước này; chạy riêng thì:
+
+   ```bash
+   docker compose exec backend python manage.py import_covers --dry-run   # xem trước, không ghi gì
+   docker compose exec backend python manage.py import_covers             # chỉ gán cho sách chưa có ảnh
+   ```
+
+   Ảnh qua cùng bước kiểm tra như khi tải lên ở trang quản trị (JPG/PNG/WebP, tối đa 2 MB). **Nếu trước đó đã tải ảnh thử qua trang quản trị**, chạy `import_covers --force` một lần để thay bằng bộ ảnh chuẩn.
+
+Máy chạy thật: chép thư mục `data/covers/` đã chuẩn bị sang rồi chạy `setup_demo` (xem `docs/08-trien-khai.md` mục 3).
 
 ## Tài liệu
 

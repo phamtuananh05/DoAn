@@ -9,6 +9,7 @@ from pathlib import Path
 
 from django.conf import settings
 from django.contrib.postgres.lookups import Unaccent
+from django.core.files import File
 from django.core.files.storage import default_storage
 from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.db.models import Count, Exists, OuterRef, Prefetch, ProtectedError, Q, Sum
@@ -742,6 +743,78 @@ def set_book_cover(book_id: int, file) -> Book:
         default_storage.delete(name)
         raise
     return get_admin_book(book_id)
+
+
+# ===== Nhập ảnh bìa hàng loạt (lệnh import_covers) =====
+
+COVER_SOURCE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+
+
+@dataclass
+class CoverImportResult:
+    assigned: list[str] = field(default_factory=list)
+    skipped: list[str] = field(default_factory=list)
+    not_found: list[str] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+
+
+def list_cover_files(covers_dir) -> list[Path]:
+    """File ảnh (theo đuôi) trong thư mục, sắp theo tên; thư mục không có thì trả []."""
+    covers_dir = Path(covers_dir)
+    if not covers_dir.is_dir():
+        return []
+    return sorted(
+        path
+        for path in covers_dir.iterdir()
+        if path.is_file() and path.suffix.lower() in COVER_SOURCE_EXTENSIONS
+    )
+
+
+def import_covers_from_dir(covers_dir, *, force: bool = False, dry_run: bool = False):
+    """Gán ảnh bìa theo tên file = slug sách (kể cả sách đang ẩn).
+
+    Chỉ gán cho sách chưa có ảnh, trừ khi `force`. Lưu qua `set_book_cover` nên cùng kiểm tra
+    định dạng, dung lượng và cách đặt tên như API quản trị. Chỉ đọc thư mục nguồn (data/ chỉ đọc
+    ở môi trường chạy thật), ảnh được ghi vào MEDIA_ROOT. `dry_run` vẫn kiểm tra ảnh, không ghi gì.
+    """
+    covers_dir = Path(covers_dir)
+    if not covers_dir.is_dir():
+        raise FileNotFoundError(f"Không tìm thấy thư mục ảnh bìa: {covers_dir}")
+
+    result = CoverImportResult()
+    by_slug: dict[str, list[Path]] = {}
+    for path in list_cover_files(covers_dir):
+        by_slug.setdefault(path.stem, []).append(path)
+
+    books = Book.objects.in_bulk(list(by_slug), field_name="slug")
+    for slug, paths in by_slug.items():
+        if len(paths) > 1:
+            names = ", ".join(p.name for p in paths)
+            result.errors.append(f"{names}: nhiều file cùng slug '{slug}', bỏ qua")
+            continue
+        path = paths[0]
+        book = books.get(slug)
+        if book is None:
+            result.not_found.append(path.name)
+            continue
+        if book.cover_image and not force:
+            result.skipped.append(path.name)
+            continue
+        try:
+            with path.open("rb") as handle:
+                file = File(handle, name=path.name)
+                if dry_run:
+                    validate_cover_image(file)
+                else:
+                    set_book_cover(book.id, file)
+        except ApiError as exc:
+            result.errors.append(f"{path.name}: {exc.message}")
+            continue
+        except OSError as exc:
+            result.errors.append(f"{path.name}: không đọc được file ({exc.strerror or exc})")
+            continue
+        result.assigned.append(path.name)
+    return result
 
 
 # ===== Quản trị thể loại, tác giả, nhà xuất bản (UC19–UC21) =====

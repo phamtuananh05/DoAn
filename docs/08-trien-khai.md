@@ -69,20 +69,29 @@ Mở `http://localhost`.
 
 ### Lệnh `setup_demo`
 
-Chạy lần lượt 6 bước, **chạy lại nhiều lần không lỗi và không tạo trùng**, không in mật khẩu:
+Chạy lần lượt 7 bước, **chạy lại nhiều lần không lỗi và không tạo trùng**, không in mật khẩu:
 
 1. `migrate`.
 2. Nhập sách từ `data/books.csv`: chỉ thêm sách mới; sách đã có giữ nguyên giá, tồn kho, ảnh bìa (quản trị viên có thể đã sửa).
-3. Tạo quản trị viên từ `ADMIN_*` (đã có thì giữ nguyên).
-4. Tạo khách hàng demo từ `DEMO_CUSTOMER_*` (đã có thì giữ nguyên, không đổi mật khẩu).
-5. Dữ liệu mô phỏng 300 khách hàng (seed 42): chưa có thì tạo; đã có thì bỏ qua.
-6. Huấn luyện TF-IDF và SVD để gợi ý dùng được ngay (không phải chờ lịch 02:00).
+3. Nhập ảnh bìa từ thư mục `covers/` cạnh file CSV (`data/covers/`) bằng `import_covers`: chỉ gán cho sách chưa có ảnh. Thư mục trống thì bỏ qua (sách hiện bìa thay thế).
+4. Tạo quản trị viên từ `ADMIN_*` (đã có thì giữ nguyên).
+5. Tạo khách hàng demo từ `DEMO_CUSTOMER_*` (đã có thì giữ nguyên, không đổi mật khẩu).
+6. Dữ liệu mô phỏng 300 khách hàng (seed 42): chưa có thì tạo; đã có thì bỏ qua.
+7. Huấn luyện TF-IDF và SVD để gợi ý dùng được ngay (không phải chờ lịch 02:00).
 
 | Tùy chọn | Ý nghĩa |
 |---|---|
 | `--refresh-simulated` | Xóa rồi tạo lại dữ liệu mô phỏng, mốc thời gian tính lại theo ngày chạy |
 | `--users N`, `--seed S` | Số khách hàng mô phỏng, seed (mặc định 300, 42) |
 | `--csv đường-dẫn` | File sách khác (mặc định `data/books.csv`) |
+
+### Ảnh bìa
+
+Ảnh bìa có bản quyền nên **không kèm trong repo**. Thiếu ảnh thì sách hiện bìa thay thế; hệ thống vẫn chạy bình thường.
+
+1. Chuẩn bị ảnh trên máy phát triển theo README mục *Ảnh bìa* (đặt tên theo `docs/nhat-ky/danh-sach-slug.md`, chạy `backend/scripts/prepare_covers.py`). Kết quả là các file `data/covers/<slug>.jpg`.
+2. Chép thư mục `data/covers/` sang máy chạy thật, đặt cạnh `data/books.csv`, **trước** khi chạy `setup_demo`. Thư mục `data/` được gắn chỉ đọc; ảnh được lưu vào volume `media`.
+3. Chép thêm ảnh sau khi đã chạy `setup_demo`: chạy `import_covers` (mục 7). **Nếu trước đó đã tải ảnh thử qua trang quản trị**, chạy `import_covers --force` một lần để thay bằng bộ ảnh chuẩn.
 
 ## 4. Tài khoản demo
 
@@ -152,6 +161,10 @@ docker compose -f docker-compose.prod.yml exec backend python manage.py train_re
 
 # Nhập thêm sách mới từ CSV; --update cập nhật nội dung sách đã có (không đổi giá, tồn kho, ảnh bìa)
 docker compose -f docker-compose.prod.yml exec backend python manage.py import_books data/books.csv
+
+# Nhập ảnh bìa từ data/covers/<slug>.jpg: chỉ sách chưa có ảnh; --dry-run xem trước; --force ghi đè ảnh đã có
+docker compose -f docker-compose.prod.yml exec backend python manage.py import_covers --dry-run
+docker compose -f docker-compose.prod.yml exec backend python manage.py import_covers
 ```
 
 ## 8. Xử lý sự cố

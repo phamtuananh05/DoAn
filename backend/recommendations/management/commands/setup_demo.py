@@ -1,7 +1,8 @@
 """Chuẩn bị dữ liệu demo trong một lệnh (B23): python manage.py setup_demo [--refresh-simulated]
 
-Các bước: migrate → nhập sách (chỉ sách mới) → tài khoản quản trị → tài khoản khách demo →
-dữ liệu mô phỏng → huấn luyện TF-IDF và SVD. Chạy lại nhiều lần không lỗi, không tạo trùng.
+Các bước: migrate → nhập sách (chỉ sách mới) → nhập ảnh bìa (data/covers, chỉ sách chưa có ảnh) →
+tài khoản quản trị → tài khoản khách demo → dữ liệu mô phỏng → huấn luyện TF-IDF và SVD.
+Chạy lại nhiều lần không lỗi, không tạo trùng.
 Không in mật khẩu.
 
 `--refresh-simulated` xóa rồi tạo lại dữ liệu mô phỏng với mốc thời gian tính theo lúc chạy:
@@ -10,12 +11,14 @@ dùng vài ngày trước buổi bảo vệ để các thống kê theo khoảng
 
 import os
 import time
+from pathlib import Path
 
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 
 from accounts.models import User
 from accounts.services import DemoCustomerError, ensure_demo_customer
+from catalog.services import list_cover_files
 from recommendations import training
 from recommendations.models import ModelTrainingRun
 from recommendations.simulation import (
@@ -37,6 +40,9 @@ REQUIRED_ENV = (
 )
 DEFAULT_DEMO_FULL_NAME = "Khách Thử"
 DEFAULT_CSV = "data/books.csv"
+# Thư mục ảnh bìa nằm cạnh file CSV (data/covers), cùng quy ước với import_books
+COVERS_SUBDIR = "covers"
+STEP_COUNT = 7
 
 
 def _env(name: str) -> str:
@@ -73,16 +79,19 @@ class Command(BaseCommand):
         self._step(2, f"Nhập sách từ {options['csv']} (chỉ thêm sách mới)")
         call_command("import_books", options["csv"], stdout=self.stdout)
 
-        self._step(3, "Tài khoản quản trị")
+        self._step(3, "Nhập ảnh bìa (chỉ sách chưa có ảnh)")
+        self._covers(Path(options["csv"]).parent / COVERS_SUBDIR)
+
+        self._step(4, "Tài khoản quản trị")
         call_command("create_admin", stdout=self.stdout)
 
-        self._step(4, "Tài khoản khách demo")
+        self._step(5, "Tài khoản khách demo")
         self._demo_customer()
 
-        self._step(5, "Dữ liệu mô phỏng")
+        self._step(6, "Dữ liệu mô phỏng")
         self._simulated_data(options)
 
-        self._step(6, "Huấn luyện mô hình gợi ý (TF-IDF, SVD)")
+        self._step(7, "Huấn luyện mô hình gợi ý (TF-IDF, SVD)")
         done, errors = training.train_now(training.MODEL_TYPES, ModelTrainingRun.Trigger.MANUAL)
         for run in done:
             self.stdout.write(f"  Đã huấn luyện {run.model_type} (run {run.id}).")
@@ -93,7 +102,15 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(f"Hoàn tất setup_demo trong {elapsed:.0f} giây."))
 
     def _step(self, number: int, title: str) -> None:
-        self.stdout.write(self.style.MIGRATE_HEADING(f"[{number}/6] {title}"))
+        self.stdout.write(self.style.MIGRATE_HEADING(f"[{number}/{STEP_COUNT}] {title}"))
+
+    def _covers(self, covers_dir: Path) -> None:
+        # Ảnh bìa không kèm repo: thư mục trống thì bỏ qua, sách hiện bìa thay thế.
+        # Không dùng --force để giữ ảnh quản trị viên đã đặt.
+        if not list_cover_files(covers_dir):
+            self.stdout.write(f"  Không có ảnh trong {covers_dir}, bỏ qua.")
+            return
+        call_command("import_covers", "--dir", str(covers_dir), stdout=self.stdout)
 
     def _demo_customer(self) -> None:
         full_name = _env("DEMO_CUSTOMER_FULL_NAME") or DEFAULT_DEMO_FULL_NAME

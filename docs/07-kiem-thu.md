@@ -143,7 +143,7 @@ docker compose exec frontend npm run typecheck
 
 ### 3.2. Kết quả
 
-**Backend:** **1.461 test đạt**, 0 lỗi, 0 bỏ qua, 0 `xfail` (7 phút 20 giây khi bật đo bao phủ; đo lại ở B23, B22 là 1.438 test). Độ bao phủ câu lệnh **97,91%** (5.886 câu lệnh, 123 chưa chạy), vượt ngưỡng 90% của đề cương. B23 thêm 23 test: nhập sách không ghi đè, lệnh `setup_demo`, tài khoản khách demo, `X-Forwarded-For` sau Nginx, cấu hình chạy thật.
+**Backend:** **1.461 test đạt**, 0 lỗi, 0 bỏ qua, 0 `xfail` (7 phút 20 giây khi bật đo bao phủ; đo lại ở B23, B22 là 1.438 test). Độ bao phủ câu lệnh **97,91%** (5.886 câu lệnh, 123 chưa chạy), vượt ngưỡng 90% của đề cương. B23 thêm 23 test: nhập sách không ghi đè, lệnh `setup_demo`, tài khoản khách demo, `X-Forwarded-For` sau Nginx, cấu hình chạy thật. Sau B23, chức năng *Nhập ảnh bìa hàng loạt* thêm 25 test (lệnh `import_covers`, bước ảnh bìa của `setup_demo`, script `prepare_covers.py`), tổng **1.486 test đạt**, 0 bỏ qua (chưa đo lại độ bao phủ).
 
 | App | Số test | Câu lệnh | Chưa chạy | Bao phủ |
 |---|---:|---:|---:|---:|

@@ -105,6 +105,8 @@ docker compose exec frontend npm install           # bắt buộc chạy sau "do
 # Lệnh Django (chạy trong container)
 docker compose exec backend python manage.py migrate
 docker compose exec backend python manage.py import_books data/books.csv   # chỉ thêm sách mới; --update cập nhật nội dung sách đã có (không đổi giá, tồn kho, ảnh bìa)
+python backend/scripts/prepare_covers.py <thư mục ảnh gốc>   # chạy trên host: cắt 2:3, rộng 600px, ghi data/covers/<slug>.jpg (tên file = slug, xem docs/nhat-ky/danh-sach-slug.md)
+docker compose exec backend python manage.py import_covers   # gán ảnh data/covers/<slug>.* cho sách chưa có ảnh; --force ghi đè, --dry-run xem trước
 docker compose exec backend python manage.py sync_author_order data/books.csv   # chỉ sắp lại thứ tự tác giả theo CSV; --dry-run để xem trước
 docker compose exec backend python manage.py create_admin
 docker compose exec backend python manage.py generate_simulated_data   # --users 300 --seed 42 (mặc định); chạy clear trước nếu đã có
@@ -113,7 +115,7 @@ docker compose exec backend python manage.py train_recommender --model tfidf   #
 docker compose exec backend python manage.py evaluate_recommender   # ghi JSON, CSV, PNG vào reports/; --no-tune bỏ GridSearchCV; chỉ đọc DB
 docker compose exec backend python manage.py evaluate_topn   # B21c: chọn biến thể CF, α trên validation, đánh giá test một lần; ghi reports/topn_*; chỉ đọc DB
 docker compose exec -T backend python manage.py shell < backend/scripts/measure_recommendation_latency.py   # B22: đo thời gian API gợi ý khi có đệm; chỉ đọc DB
-docker compose exec backend python manage.py setup_demo   # migrate, nhập sách, admin, khách demo, dữ liệu mô phỏng, huấn luyện; chạy lại được
+docker compose exec backend python manage.py setup_demo   # migrate, nhập sách, ảnh bìa, admin, khách demo, dữ liệu mô phỏng, huấn luyện; chạy lại được
 docker compose exec backend python manage.py setup_demo --refresh-simulated   # tạo lại dữ liệu mô phỏng theo ngày hiện tại (trước buổi bảo vệ)
 
 # Kiểm thử
